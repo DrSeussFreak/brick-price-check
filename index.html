@@ -893,7 +893,7 @@ function srcPills(r){
   if(r.type==="set") add("Brickset", st.brickset && st.brickset.status);
   add("BrickLink", st.bricklink && st.bricklink.status);
   if(r.type==="set"||r.type==="minifig"){ add("BrickEconomy", st.brickeconomy && st.brickeconomy.status); add("Brick Owl", st.brickowl && st.brickowl.status); }
-  if(r.type==="set"){ add("eBay", st.ebay && st.ebay.status); if(st.lego && st.lego.status==="ok") pills.push(`<span class="src ok">LEGO.com: ${st.lego.stillSold?"still sold":(st.lego.availability||"not sold").toLowerCase()}</span>`); }
+  if(r.type==="set"){ add("eBay", st.ebay && st.ebay.status); if(st.lego && st.lego.status==="ok") pills.push(`<span class="src ok">LEGO.com: ${st.lego.stillSold?"still sold":"no longer sold"}</span>`); }
   return pills.join("");
 }
 
