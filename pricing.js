@@ -37,7 +37,7 @@
       "Recommended price = DasBot's formula (highest of BrickLink 3-month, BrickLink 6-month and BrickEconomy), never below the floor, in whole dollars. The four-site average is used only when none of the three has a figure.",
       "Normal shelf price = LR Suggested Price rounded to the nearest $5, never below the floor. With no LR price, the recommended price.",
       "LR Suggested Price = DasBot !price when entered; otherwise DasBot's own formula: the highest of BrickLink 3-month sold, BrickLink 6-month sold and BrickEconomy (new). Retail when LEGO still sells the set or none of the three has a figure.",
-      "BrickLink sold averages follow DasBot: every unit sold in the last 3 or 6 months, with sales more than 2 standard deviations from the average left out.",
+      "BrickLink sold averages follow DasBot: every unit sold in the last 3 or 6 calendar months, with sales more than 2 standard deviations from the average left out.",
       "A set is never priced below retail unless a condition discount is applied.",
       "Condition discount comes off the normal shelf price and may take a damaged set below retail.",
       "Used price = average of the used figures, rounded to $1. Used is a condition discount, so it is not held to retail.",
