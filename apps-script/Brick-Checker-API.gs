@@ -11,7 +11,7 @@
  *   usedOther: [numbers]          used figures from other sites (used only if `used` is empty)
  *   rrp, cost                     retail (Brickset RRP) and initial cost each
  *   lr                            LR Suggested Price (DasBot !price)
- *   stillAtRetail                 true if LEGO still sells the set (LR estimate = retail)
+ *   stillAtRetail                 true if LEGO still sells the set (LR = retail)
  *   discount                      condition discount: 15, 0.15, "15%", or a key of RULES.conditionDiscounts
  *   consignmentRate               Store share: 35 or 0.35 (default RULES.consignmentRate)
  */
@@ -19,12 +19,12 @@
   "use strict";
 
   var RULES = {
-    version: "1.3.0",
+    version: "1.4.0",
     consignmentRate: 0.35,          // the store keeps this share; consignor gets the rest
     memberDiscount: 0.05,           // member / employee discount, split on the discounted price
     shelfRounding: 5,               // LR Suggested Price is rounded to the nearest $5
     averageSources: ["brickset", "bricklink6", "brickeconomy", "brickowl"],
-    lrEstimateSources: ["bricklink3", "bricklink6", "brickeconomy"],
+    dasbotSources: ["bricklink3", "bricklink6", "brickeconomy"],   // DasBot !price: highest of BL3, BL6 and BE
     conditionDiscounts: {
       minor_dents: 5,
       major_crease: 10,
@@ -34,9 +34,10 @@
     rules: [
       "Avg market value = average of Brickset, BrickLink 6-month sold, BrickEconomy and Brick Owl (new), using the sources that have a figure.",
       "Price floor = retail (Brickset RRP) or initial cost, whichever is higher.",
-      "Recommended price = average, never below the floor, in whole dollars.",
+      "Recommended price = DasBot's formula (highest of BrickLink 3-month, BrickLink 6-month and BrickEconomy), never below the floor, in whole dollars. The four-site average is used only when none of the three has a figure.",
       "Normal shelf price = LR Suggested Price rounded to the nearest $5, never below the floor. With no LR price, the recommended price.",
-      "LR Suggested Price = DasBot !price when entered; otherwise the BrickEconomy new value (what DasBot shows), or retail when BrickEconomy has none.",
+      "LR Suggested Price = DasBot !price when entered; otherwise DasBot's own formula: the highest of BrickLink 3-month sold, BrickLink 6-month sold and BrickEconomy (new). Retail when LEGO still sells the set or none of the three has a figure.",
+      "BrickLink sold averages follow DasBot: every unit sold in the last 3 or 6 months, with sales more than 2 standard deviations from the average left out.",
       "A set is never priced below retail unless a condition discount is applied.",
       "Condition discount comes off the normal shelf price and may take a damaged set below retail.",
       "Used price = average of the used figures, rounded to $1. Used is a condition discount, so it is not held to retail.",
@@ -91,24 +92,24 @@
     var floor = Math.max(rrp || 0, cost || 0) || null;
     var floorUp = floor ? Math.ceil(floor) : 0;   // whole-dollar prices never round under retail
 
-    // 3. Recommended
-    var recommended = (avg === null && floor === null) ? null
-      : Math.max(whole(Math.max(avg || 0, floor || 0)), floorUp);
+    // 3. Recommended = DasBot's formula (highest of BL3, BL6, BE); the four-site average only when none of those has a figure
+    var dbParts = pick(nw, RULES.dasbotSources);
+    var dasbot = dbParts.length ? round2(Math.max.apply(null, dbParts)) : null;
+    var basis = dasbot !== null ? dasbot : avg;
+    var recommended = (basis === null && floor === null) ? null
+      : Math.max(whole(Math.max(basis || 0, floor || 0)), floorUp);
 
     // LR Suggested Price
     // The LR price and $5 rounding are set rules; minifigs and parts use the recommended price
     var isSet = !input.itemType || input.itemType === "set";
     var lr = isSet ? num(input.lr) : null, lrSource = lr !== null ? "dasbot" : null;
-    // Without a DasBot number, copy what DasBot does: BrickEconomy value, else retail
+    // Without a DasBot number, use DasBot's formula: the highest of BL3, BL6 and BE
+    var lrParts = {};
+    RULES.dasbotSources.forEach(function (k) { lrParts[k] = num(nw[k]); });
     if (lr === null && isSet) {
-      var be = num(nw.brickeconomy);
       if (input.stillAtRetail && rrp) { lr = rrp; lrSource = "retail"; }   // you ticked "LEGO still sells this set"
-      else if (be !== null) { lr = be; lrSource = "brickeconomy"; }
+      else if (dasbot !== null) { lr = dasbot; lrSource = "dasbot-formula"; }
       else if (rrp) { lr = rrp; lrSource = "retail"; }
-      else {
-        var parts = pick(nw, RULES.lrEstimateSources);
-        if (parts.length) { lr = round2(mean(parts)); lrSource = "estimate"; }
-      }
     }
 
     // 4. Normal shelf price
@@ -139,9 +140,11 @@
       sourceRange: core.length ? [Math.min.apply(null, core), Math.max.apply(null, core)] : null,
       wideSpread: spread >= 1.35,
       priceFloor: floor,
+      dasbotPrice: dasbot,
       recommendedPrice: recommended,
       lrSuggestedPrice: lr,
-      lrSource: lrSource,                 // "dasbot" | "brickeconomy" | "retail" | "estimate" | null
+      lrSource: lrSource,                 // "dasbot" | "dasbot-formula" | "retail" | null
+      lrParts: lrParts,                   // the BL3, BL6 and BE figures DasBot picks the highest of
       normalShelfPrice: normal,
       normalSource: normalSource,         // "lr" | "floor" | "recommended" | null
       discountPct: discountPct,
@@ -267,6 +270,10 @@ function authorize_(cred) {
   if (cred.token !== need) throw new Error("Wrong or missing token");
   return "token";
 }
+/* Script property EXTRA_CLIENT_IDS (comma-separated) lists extra Google sign-in clients allowed in addition to GOOGLE_CLIENT_ID.
+ * Set 2026-11-24 for BrickVault: its web client (also used by Android) and its Mac client. */
+// Google sign-in clients that may use this tracker: GOOGLE_CLIENT_ID, plus EXTRA_CLIENT_IDS (for example BrickVault for Mac and web).
+function clientIds_() { return [prop_("GOOGLE_CLIENT_ID")].concat(String(prop_("EXTRA_CLIENT_IDS")).split(/[\s,;]+/)).filter(String); }
 function allowed_() { return String(prop_("ALLOWED_EMAILS")).toLowerCase().split(/[\s,;]+/).filter(String); }
 function sessionSecret_() {
   var p = PropertiesService.getScriptProperties(), s = p.getProperty("SESSION_SECRET");
@@ -305,7 +312,7 @@ function checkGoogle_(idToken) {
   var r = UrlFetchApp.fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken), { muteHttpExceptions: true });
   var c; try { c = JSON.parse(r.getContentText()); } catch (e) { c = {}; }
   if (r.getResponseCode() !== 200 || !c.email) throw new Error("Google sign-in expired; sign in again");
-  if (c.aud !== prop_("GOOGLE_CLIENT_ID")) throw new Error("That Google sign-in was made for a different app");
+  if (clientIds_().indexOf(c.aud) < 0) throw new Error("That Google sign-in was made for a different app");
   if (c.iss !== "accounts.google.com" && c.iss !== "https://accounts.google.com") throw new Error("That sign-in did not come from Google");
   if (String(c.email_verified) !== "true") throw new Error("Google has not verified that email address");
   var email = String(c.email).toLowerCase();
@@ -508,23 +515,44 @@ function bl_(path, query) {
   return { status: "ok", data: r.json.data };
 }
 
-// Sold price guide: 6-month avg (BrickLink's window) plus a 3-month avg computed from the sale dates
+// Sold price guide, computed the way DasBot's !price does it:
+// every unit sold since the same day 3 or 6 months ago (a sale of 3 counts 3 times),
+// leaving out sales more than 2 standard deviations from the average.
+// Also gives the US-seller-only figure DasBot shows beside it.
+function blAvg_(units) {
+  if (!units.length) return { avg: null, n: 0, dropped: 0 };
+  var mean = units.reduce(function (a, b) { return a + b; }, 0) / units.length;
+  var sd = Math.sqrt(units.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / units.length);
+  var kept = sd > 0 ? units.filter(function (x) { return Math.abs(x - mean) <= 2 * sd; }) : units;
+  if (!kept.length) kept = units;
+  var avg = kept.reduce(function (a, b) { return a + b; }, 0) / kept.length;
+  return { avg: Math.round(avg * 100) / 100, n: kept.length, dropped: units.length - kept.length };
+}
+function blWindow_(detail, months) {
+  var since = new Date(); since.setMonth(since.getMonth() - months);
+  var all = [], us = [];
+  detail.forEach(function (s) {
+    var t = Date.parse(s.date_ordered), price = parseFloat(s.unit_price);
+    if (!isFinite(t) || t < since.getTime() || !isFinite(price)) return;
+    var n = parseInt(s.quantity, 10) || 1;
+    for (var k = 0; k < n; k++) { all.push(price); if (s.seller_country_code === "US") us.push(price); }
+  });
+  return { all: blAvg_(all), us: blAvg_(us) };
+}
 function blSold_(type, no, cond, color) {
   var q = { guide_type: "sold", new_or_used: cond, currency_code: "USD" };
   if (color) q.color_id = color;
   var r = bl_("/items/" + type + "/" + encodeURIComponent(no) + "/price", q);
   if (r.status !== "ok") return { status: r.status };
-  var d = r.data || {}, cutoff = Date.now() - 90 * 864e5, qty = 0, sum = 0, sales = 0;
-  (d.price_detail || []).forEach(function (s) {
-    var t = Date.parse(s.date_ordered);
-    if (isFinite(t) && t >= cutoff) { var n = parseInt(s.quantity, 10) || 1; qty += n; sum += n * parseFloat(s.unit_price); sales++; }
-  });
+  var d = r.data || {}, detail = d.price_detail || [];
+  var w3 = blWindow_(detail, 3), w6 = blWindow_(detail, 6);
   return {
     status: "ok",
-    avg6: num_(d.avg_price), qtyAvg6: num_(d.qty_avg_price),
-    min: num_(d.min_price), max: num_(d.max_price),
-    sales6: parseInt(d.unit_quantity, 10) || 0, units6: parseInt(d.total_quantity, 10) || 0,
-    avg3: qty ? Math.round(sum / qty * 100) / 100 : null, sales3: sales
+    avg3: w3.all.avg, sales3: w3.all.n, dropped3: w3.all.dropped,
+    avg6: w6.all.avg, sales6: w6.all.n, dropped6: w6.all.dropped,
+    us3: w3.us.avg, usSales3: w3.us.n, us6: w6.us.avg, usSales6: w6.us.n,
+    guideAvg: num_(d.avg_price), qtyAvg6: num_(d.qty_avg_price), units6: parseInt(d.total_quantity, 10) || 0,   // BrickLink's own guide figures, kept for BrickCraft
+    min: num_(d.min_price), max: num_(d.max_price)
   };
 }
 function blItem_(type, no) {
