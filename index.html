@@ -97,6 +97,13 @@ td input{width:110px;padding:7px 8px}
 .step .k small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .step .v{font:600 15px var(--mono);text-align:right;white-space:nowrap}
 .step.floorhit .v{color:var(--warn)}
+.step.src .k{font-weight:500}
+.step.src .v{color:var(--muted);font-weight:500}
+.step.chosen .v{color:var(--good);font-weight:700}
+.step.chosen .k::after{content:" \2190 highest, used";font:600 11px var(--body);color:var(--good)}
+.step.total{background:var(--sunk)}
+.steps .op{padding:3px 12px;font:600 11px/1.4 var(--body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);background:var(--sunk);border-bottom:1px solid var(--line)}
+.refline{margin:8px 2px 0;font-size:12px;color:var(--muted)}
 .final{background:var(--fg);color:var(--bg);border-radius:10px;padding:14px 16px;display:grid;gap:4px}
 .final .big{font:800 42px/1.1 var(--display)}
 .final .why{font-size:13px;opacity:.8}
@@ -283,7 +290,7 @@ td input{width:110px;padding:7px 8px}
       <section class="panel">
         <div class="panel-head">
           <h2>Other sites to check</h2>
-          <p class="hint">Not part of your formula. Use these to see whether the price holds up. Their average shows below.</p>
+          <p class="hint">Optional, and not part of the price. These sites have no data feed the Brick Checker can read, so lookups can't fill them in. Open a site's link, and if you want to compare, type what you see. Their average shows below, with a warning if the shelf price is far off.</p>
         </div>
         <div class="tbl"><table>
           <thead><tr><th>Site</th><th>Shows</th><th>New $</th><th>Used $</th></tr></thead>
@@ -298,11 +305,18 @@ td input{width:110px;padding:7px 8px}
     <aside class="panel tag" aria-live="polite">
       <div class="eyebrow">How the price is built</div>
       <div class="steps">
-        <div class="step"><span class="k">Avg market value<small id="s1m">Four sites</small></span><span class="v" id="s1">–</span></div>
-        <div class="step" id="floorStep"><span class="k">Price floor<small>Retail or initial cost, whichever is higher</small></span><span class="v" id="s2">–</span></div>
-        <div class="step"><span class="k">Recommended price<small>Brick Checker price, never below the floor</small></span><span class="v" id="s3">–</span></div>
-        <div class="step" id="shelfStep"><span class="k">Normal shelf price<small id="s4m">LR price rounded to $5, never below the floor</small></span><span class="v" id="s4">–</span></div>
+        <div class="op">1 · Three market figures (new)</div>
+        <div class="step src" id="stBl3"><span class="k">BrickLink, last 3 months<small id="stBl3m">Average of units sold</small></span><span class="v" id="vBl3">–</span></div>
+        <div class="step src" id="stBl6"><span class="k">BrickLink, last 6 months<small id="stBl6m">Average of units sold</small></span><span class="v" id="vBl6">–</span></div>
+        <div class="step src" id="stBe"><span class="k">BrickEconomy<small>Estimated value</small></span><span class="v" id="vBe">–</span></div>
+        <div class="op">2 · Take the highest</div>
+        <div class="step total"><span class="k">Brick Checker price<small id="s3m">Highest of the three figures above</small></span><span class="v" id="s3">–</span></div>
+        <div class="op">3 · Never below the floor</div>
+        <div class="step" id="floorStep"><span class="k">Price floor<small id="s2m">Retail or your cost, whichever is higher</small></span><span class="v" id="s2">–</span></div>
+        <div class="op">4 · Round for the shelf tag</div>
+        <div class="step total" id="shelfStep"><span class="k">Normal shelf price<small id="s4m">Rounded to the nearest $5</small></span><span class="v" id="s4">–</span></div>
       </div>
+      <p class="refline" id="refAvg"></p>
 
       <div>
         <div class="eyebrow" style="margin-bottom:6px">Condition discount</div>
@@ -535,11 +549,27 @@ function calc(){
     : R.normalSource==="floor" ? `LR ${money(lr)} rounded to $5, raised to the floor`
     : R.normalSource==="recommended" ? "No LR price, so the recommended price" : "LR price rounded to $5, never below the floor";
 
-  $("s1").textContent = money(avg); $("s1m").textContent = R.sourcesInAverage ? `${R.sourcesInAverage} of 4 sites` : "Four sites";
+  // Step-by-step card: the three figures, the highest, the floor, the $5 rounding
+  const figs = [["stBl3","vBl3",P.bricklink3],["stBl6","vBl6",P.bricklink6],["stBe","vBe",P.brickeconomy]];
+  const bcp = R.brickCheckerPrice, usingFormula = R.lrSource==="formula" || (R.lrSource==null && bcp!=null);
+  figs.forEach(([row,val,v])=>{ $(val).textContent = v==null ? "none" : money(v); $(row).classList.toggle("chosen", usingFormula && v!=null && v===bcp); });
+  $("stBl3m").textContent = blInfo ? `Average of ${blInfo.sales3||0} unit${blInfo.sales3===1?"":"s"} sold` : "Average of units sold";
+  $("stBl6m").textContent = blInfo ? `Average of ${blInfo.sales6||0} unit${blInfo.sales6===1?"":"s"} sold` : "Average of units sold";
+  const step2 = R.lrSource==="override" ? [lr, "Your override replaces the three figures"]
+    : R.lrSource==="retail" ? [lr, "Retail, because LEGO still sells this set"]
+    : bcp!=null ? [bcp, "Highest of the three figures above"]
+    : avg!=null ? [avg, "No BrickLink or BrickEconomy figure, so the four-site average"] : [null, "Look up an item or enter prices"];
+  $("s3").textContent = money(step2[0]); $("s3m").textContent = step2[1];
+  const raised = !!(floor && step2[0]!=null && step2[0] < floor);
   $("s2").textContent = floor ? money(floor) : "–";
-  $("s3").textContent = money(rec, false);
-  $("s4").textContent = money(normal, false); $("s4m").textContent = s4m;
-  $("floorStep").classList.toggle("floorhit", !!(floor && avg!=null && avg < floor));
+  $("s2m").textContent = !floor ? "Enter retail so the price can't go below it" : raised ? "Price was below this, so it's raised to the floor" : "Retail or your cost; the price is already above it";
+  $("floorStep").classList.toggle("floorhit", raised);
+  const isSetType = setInfo().type==="set" || !setInfo().type;
+  $("s4").textContent = money(normal, false);
+  $("s4m").textContent = normal==null ? "Rounded to the nearest $5"
+    : !isSetType ? "Minifigs and parts are not rounded to $5"
+    : raised ? `Raised to the floor, then rounded to whole dollars` : `${money(step2[0])} rounded to the nearest $5`;
+  $("refAvg").textContent = avg!=null ? `For reference only (not used): average of ${R.sourcesInAverage} of 4 sites is ${money(avg)}.` : "";
 
   const reason = $("reason").value.trim();
   $("reasonErr").hidden = !(pct>0 && !reason);
