@@ -37,7 +37,7 @@
       "Recommended price = DasBot's formula (highest of BrickLink 3-month, BrickLink 6-month and BrickEconomy), never below the floor, in whole dollars. The four-site average is used only when none of the three has a figure.",
       "Normal shelf price = LR Suggested Price rounded to the nearest $5, never below the floor. With no LR price, the recommended price.",
       "LR Suggested Price = DasBot !price when entered; otherwise DasBot's own formula: the highest of BrickLink 3-month sold, BrickLink 6-month sold and BrickEconomy (new). Retail when LEGO still sells the set or none of the three has a figure.",
-      "BrickLink sold averages follow DasBot: every unit sold in the last 3 or 6 months, with sales more than 2 standard deviations from the average left out.",
+      "BrickLink sold averages follow DasBot: every unit sold in the last 3 or 6 calendar months, with sales more than 2 standard deviations from the average left out.",
       "A set is never priced below retail unless a condition discount is applied.",
       "Condition discount comes off the normal shelf price and may take a damaged set below retail.",
       "Used price = average of the used figures, rounded to $1. Used is a condition discount, so it is not held to retail.",
@@ -516,7 +516,7 @@ function bl_(path, query) {
 }
 
 // Sold price guide, computed the way DasBot's !price does it:
-// every unit sold since the same day 3 or 6 months ago (a sale of 3 counts 3 times),
+// every unit sold since the 1st of the month 3 or 6 months back (a sale of 3 counts 3 times),
 // leaving out sales more than 2 standard deviations from the average.
 // Also gives the US-seller-only figure DasBot shows beside it.
 function blAvg_(units) {
@@ -529,7 +529,7 @@ function blAvg_(units) {
   return { avg: Math.round(avg * 100) / 100, n: kept.length, dropped: units.length - kept.length };
 }
 function blWindow_(detail, months) {
-  var since = new Date(); since.setMonth(since.getMonth() - months);
+  var now = new Date(), since = new Date(now.getFullYear(), now.getMonth() - months, 1);   // whole calendar months, as DasBot counts them
   var all = [], us = [];
   detail.forEach(function (s) {
     var t = Date.parse(s.date_ordered), price = parseFloat(s.unit_price);
@@ -540,7 +540,7 @@ function blWindow_(detail, months) {
   return { all: blAvg_(all), us: blAvg_(us) };
 }
 function blSold_(type, no, cond, color) {
-  var q = { guide_type: "sold", new_or_used: cond, currency_code: "USD" };
+  var q = { guide_type: "sold", new_or_used: cond, currency_code: "USD", vat: "Y" };   // VAT included, as BrickLink's site and DasBot show it
   if (color) q.color_id = color;
   var r = bl_("/items/" + type + "/" + encodeURIComponent(no) + "/price", q);
   if (r.status !== "ok") return { status: r.status };
@@ -613,7 +613,8 @@ function lookup_(raw, type, color, debug) {
   var q = String(raw || "").trim();
   if (!q) return { error: "Enter a set, minifig, part or element number" };
   type = (type && type !== "auto") ? type : detectType_(q);
-  var key = "lk:" + type + ":" + q.toLowerCase() + ":" + (color || "");
+  // "v2": bump when the lookup result changes shape, so cached lookups from older code are not served
+  var key = "lk:v4:" + type + ":" + q.toLowerCase() + ":" + (color || "");
   var res = cached_(key, function () {
     if (type === "set") {
       var r = lookupSet_(q);
