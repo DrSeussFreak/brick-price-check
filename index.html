@@ -195,7 +195,7 @@ td input{width:110px;padding:7px 8px}
     <div>
       <div class="eyebrow">DrSeussFreak · LEGO pricing</div>
       <h1>DrSeussFreak&#39;s Brick Checker</h1>
-      <p>Look up any LEGO set, minifigure or part and price it from live market data: BrickEconomy (the same figure DasBot&#39;s !price shows), BrickLink, Brickset and Brick Owl. Never below retail unless you apply a condition discount.</p>
+      <p>Look up any LEGO set, minifigure or part and price it from live market data: BrickLink, BrickEconomy, Brickset and Brick Owl, priced with the same formula as DasBot&#39;s !price. Never below retail unless you apply a condition discount.</p>
     </div>
     </div>
     <div style="display:grid;gap:8px;justify-items:end">
@@ -270,11 +270,11 @@ td input{width:110px;padding:7px 8px}
       <section class="panel">
         <div class="panel-head">
           <h2>LR Suggested Price</h2>
-          <p class="hint">Run <span class="num">!price <span id="cmdNum">42127</span></span> with DasBot in the Lego_Raffles Discord and enter its recommended price. If you leave it blank, the app uses the BrickEconomy new value, which is what DasBot shows, or retail when BrickEconomy has none.</p>
+          <p class="hint">Run <span class="num">!price <span id="cmdNum">42127</span></span> with DasBot in the Lego_Raffles Discord and enter its recommended price. If you leave it blank, the app works it out the same way DasBot does: the highest of the BrickLink 3-month and 6-month sold averages and the BrickEconomy value. Retail when LEGO still sells the set.</p>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end">
           <label>DasBot recommended price<input id="lr" class="num" inputmode="decimal" placeholder="$ from !price" value="140.00"></label>
-          <label>BrickLink 3-mo sold avg, new<input id="bl3" class="num" inputmode="decimal" placeholder="$ for estimate"></label>
+          <label>BrickLink 3-mo sold avg, new<input id="bl3" class="num" inputmode="decimal" placeholder="$ from lookup"></label>
           <label class="check"><input type="checkbox" id="atRetail"> LEGO still sells this set (use retail)</label>
         </div>
         <p class="hint" id="lrNote" style="margin-top:10px"></p>
@@ -300,7 +300,7 @@ td input{width:110px;padding:7px 8px}
       <div class="steps">
         <div class="step"><span class="k">Avg market value<small id="s1m">Four sites</small></span><span class="v" id="s1">–</span></div>
         <div class="step" id="floorStep"><span class="k">Price floor<small>Retail or initial cost, whichever is higher</small></span><span class="v" id="s2">–</span></div>
-        <div class="step"><span class="k">Recommended price<small>Average, never below the floor</small></span><span class="v" id="s3">–</span></div>
+        <div class="step"><span class="k">Recommended price<small>DasBot formula, never below the floor</small></span><span class="v" id="s3">–</span></div>
         <div class="step" id="shelfStep"><span class="k">Normal shelf price<small id="s4m">LR price rounded to $5, never below the floor</small></span><span class="v" id="s4">–</span></div>
       </div>
 
@@ -526,9 +526,11 @@ function calc(){
   $("avgVal").textContent = money(avg);
   $("avgMeta").textContent = R.sourcesInAverage ? `${R.sourcesInAverage} source${R.sourcesInAverage>1?"s":""}, range ${money(R.sourceRange[0])}–${money(R.sourceRange[1])}` : "Enter at least one site";
 
-  const lrSrc = {dasbot:"DasBot !price", brickeconomy:"BrickEconomy value, same as DasBot", retail:"retail", estimate:"estimate from BL3 and BL6; no BrickEconomy value or retail"}[R.lrSource];
+  const P = R.lrParts || {}, partTxt = [["BL3",P.bricklink3],["BL6",P.bricklink6],["BE",P.brickeconomy]].map(([k,v])=>`${k} ${v==null?"none":money(v)}`).join(", ");
+  const lrSrc = {dasbot:"DasBot !price", "dasbot-formula":`DasBot formula: highest of ${partTxt}`, retail:"retail"}[R.lrSource];
+  const blLine = blInfo ? ` BrickLink sold, new (all | US sellers): 3 months ${money(blInfo.avg3)} (${blInfo.sales3||0}) | ${money(blInfo.us3)} (${blInfo.usSales3||0}); 6 months ${money(blInfo.avg6)} (${blInfo.sales6||0}) | ${money(blInfo.us6)} (${blInfo.usSales6||0})${(blInfo.dropped3||blInfo.dropped6)?`; ${(blInfo.dropped3||0)+(blInfo.dropped6||0)} outlier sale${((blInfo.dropped3||0)+(blInfo.dropped6||0))>1?"s":""} left out, as DasBot does`:""}.` : "";
   $("lrNote").textContent = lr==null ? "No LR price yet. The shelf price falls back to the recommended price."
-    : `Using ${money(lr)} (${lrSrc}).` + (beProblem && !$("lr").value ? " BrickEconomy is unavailable right now, so this is not DasBot's figure. Check !price or try again later." : R.lrSource==="brickeconomy" ? " DasBot may differ by a few cents if BrickEconomy has moved since." : R.lrSource==="estimate" ? " This is an estimate; DasBot's own number may differ." : "");
+    : `Using ${money(lr)} (${lrSrc}).` + (beProblem && !$("lr").value ? " BrickEconomy is unavailable right now, so this may be lower than DasBot's figure. Check !price or try again later." : R.lrSource==="dasbot-formula" ? " DasBot may differ by a few cents because BrickLink converts other currencies at the day's rate." : "") + blLine;
 
   const s4m = R.normalSource==="lr" ? `LR ${money(lr)} rounded to $5`
     : R.normalSource==="floor" ? `LR ${money(lr)} rounded to $5, raised to the floor`
@@ -827,7 +829,7 @@ function connError(err){
 
 // Clear everything that belonged to the previous item
 function clearItemData(){
-  ["setName","rrp","lr","bl3"].forEach(id=>$(id).value="");
+  ["setName","rrp","lr","bl3"].forEach(id=>$(id).value=""); blInfo = null;
   [...CORE, ...EXTRA].forEach(x=>{ $("p_"+x.id).value=""; $("u_"+x.id).value=""; $("p_"+x.id).classList.remove("filled"); $("u_"+x.id).classList.remove("filled"); });
   ["rrp","bl3","setName"].forEach(id=>$(id).classList.remove("filled"));
   $("atRetail").checked = false;
@@ -841,11 +843,12 @@ function showColors(list, chosen){
 function setVal(id, v){ const el=$(id); if(v!=null && v!==""){ el.value = v; el.classList.add("filled"); } }
 
 // Turn a lookup result into engine input and form values
-let beProblem = false;
+let beProblem = false, blInfo = null;
 function valuesFromLookup(r){
   const bl = (r.prices && r.prices.bricklink) || {}, be = (r.prices && r.prices.brickeconomy) || {}, bo = (r.prices && r.prices.brickowl) || {};
   beProblem = /^(error|rate limited)/.test(String(be.status||""));
   const n = bl.new || {}, u = bl.used || {};
+  blInfo = bl.status === "ok" || n.status === "ok" ? n : null;
   return {
     name: r.name || "", rrp: r.rrp,
     p: {bl6: n.avg6, be: be.newValue, bo: bo.newValue}, u: {bl6: u.avg6, be: be.usedValue, bo: bo.usedValue}, bl3: n.avg3,
