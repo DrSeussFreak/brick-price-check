@@ -290,7 +290,7 @@ td input{width:110px;padding:7px 8px}
       <section class="panel">
         <div class="panel-head">
           <h2>Other sites to check</h2>
-          <p class="hint">Optional, and not part of the price. These sites have no data feed the Brick Checker can read, so lookups can't fill them in. Open a site's link, and if you want to compare, type what you see. Their average shows below, with a warning if the shelf price is far off.</p>
+          <p class="hint">Optional, and not part of the price. A lookup fills in LEGO.com (from Brickset; it also ticks "LEGO still sells this set") and eBay's current listings (median asking price, once eBay keys are set up). The other sites have no data feed the Brick Checker can read, so open a link and type what you see if you want to compare. Their average shows below, with a warning if the shelf price is far off.</p>
         </div>
         <div class="tbl"><table>
           <thead><tr><th>Site</th><th>Shows</th><th>New $</th><th>Used $</th></tr></thead>
@@ -456,14 +456,14 @@ const CORE = [
 const EXTRA = [
   {id:"ebs", name:"eBay", note:"Sold listings", kind:"Sold", url:s=>`https://www.ebay.com/sch/i.html?_nkw=${s.q}&LH_Sold=1&LH_Complete=1`},
   {id:"wp", name:"WorthPoint", note:"Sold history", kind:"Sold", url:s=>`https://www.worthpoint.com/inventory/search?query=${s.q}`},
-  {id:"ebl", name:"eBay", note:"Active listings", kind:"Asking", url:s=>`https://www.ebay.com/sch/i.html?_nkw=${s.q}`},
+  {id:"ebl", name:"eBay", note:"Active listings, filled in", kind:"Asking", url:s=>`https://www.ebay.com/sch/i.html?_nkw=${s.q}`},
   {id:"amz", name:"Amazon", note:"New, incl. 3rd party", kind:"Asking", url:s=>`https://www.amazon.com/s?k=${s.q}`},
   {id:"wm", name:"Walmart", note:"New", kind:"Asking", url:s=>`https://www.walmart.com/search?q=${s.q}`},
   {id:"tg", name:"Target", note:"New", kind:"Asking", url:s=>`https://www.target.com/s?searchTerm=${s.q}`},
   {id:"mc", name:"Mercari", note:"Marketplace", kind:"Asking", url:s=>`https://www.mercari.com/search/?keyword=${s.q}`},
   {id:"fb", name:"Facebook Marketplace", note:"Local", kind:"Asking", url:s=>`https://www.facebook.com/marketplace/search/?query=${s.q}`},
   {id:"ou", name:"OfferUp", note:"Local", kind:"Asking", url:s=>`https://offerup.com/search?q=${s.q}`},
-  {id:"lg", name:"LEGO.com", note:"Current retail, still sold?", kind:"Retail", url:s=>`https://www.lego.com/en-us/search?q=${s.num}`},
+  {id:"lg", name:"LEGO.com", note:"Filled in if still sold", kind:"Retail", url:s=>`https://www.lego.com/en-us/search?q=${s.num}`},
 ];
 // Example: 42127 row from the user's Pricing tab
 const EXAMPLE = {bs:107.00, bl6:113.04, be:140.00, bo:133.02};
@@ -877,10 +877,12 @@ function valuesFromLookup(r){
   const bl = (r.prices && r.prices.bricklink) || {}, be = (r.prices && r.prices.brickeconomy) || {}, bo = (r.prices && r.prices.brickowl) || {};
   beProblem = /^(error|rate limited)/.test(String(be.status||""));
   const n = bl.new || {}, u = bl.used || {};
+  const lego = (r.prices && r.prices.lego) || {}, eb = (r.prices && r.prices.ebay) || {};
   blInfo = bl.status === "ok" || n.status === "ok" ? n : null;
   return {
-    name: r.name || "", rrp: r.rrp,
-    p: {bl6: n.avg6, be: be.newValue, bo: bo.newValue}, u: {bl6: u.avg6, be: be.usedValue, bo: bo.usedValue}, bl3: n.avg3,
+    name: r.name || "", rrp: r.rrp, stillSold: r.type==="set" && lego.status==="ok" ? !!lego.stillSold : null,
+    p: {bl6: n.avg6, be: be.newValue, bo: bo.newValue, lg: lego.stillSold ? lego.retail : null, ebl: eb.newValue},
+    u: {bl6: u.avg6, be: be.usedValue, bo: bo.usedValue, ebl: eb.usedValue}, bl3: n.avg3,
     engine: {itemType: r.type, rrp: r.rrp, "new": {bricklink6:n.avg6, bricklink3:n.avg3, brickeconomy:be.newValue, brickowl:bo.newValue}, used:{bricklink6:u.avg6, brickeconomy:be.usedValue, brickowl:bo.usedValue}}
   };
 }
@@ -891,6 +893,7 @@ function srcPills(r){
   if(r.type==="set") add("Brickset", st.brickset && st.brickset.status);
   add("BrickLink", st.bricklink && st.bricklink.status);
   if(r.type==="set"||r.type==="minifig"){ add("BrickEconomy", st.brickeconomy && st.brickeconomy.status); add("Brick Owl", st.brickowl && st.brickowl.status); }
+  if(r.type==="set"){ add("eBay", st.ebay && st.ebay.status); if(st.lego && st.lego.status==="ok") pills.push(`<span class="src ok">LEGO.com: ${st.lego.stillSold?"still sold":(st.lego.availability||"not sold").toLowerCase()}</span>`); }
   return pills.join("");
 }
 
@@ -911,6 +914,7 @@ function runLookup(){
     setVal("setName", v.name); setVal("rrp", v.rrp); setVal("bl3", v.bl3);
     Object.entries(v.p).forEach(([k,x])=>setVal("p_"+k, x));
     Object.entries(v.u).forEach(([k,x])=>setVal("u_"+k, x));
+    if(v.stillSold!=null) $("atRetail").checked = v.stillSold;   // from Brickset: LEGO still sells it in the US
     $("itemName").textContent = r.name || s.raw;
     $("itemKind").textContent = TYPE_LABEL[r.type] + (r.color && r.color.name ? ` · ${r.color.name}` : "") + (r.elementOf ? ` · part ${r.elementOf}` : "");
     $("itemMeta").textContent = [r.number, r.year, r.pieces ? `${r.pieces} pieces` : "", r.minifigs ? `${r.minifigs} minifigs` : "", r.theme].filter(Boolean).join(" · ");
