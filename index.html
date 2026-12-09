@@ -261,8 +261,8 @@ td input{width:110px;padding:7px 8px}
     <div class="col">
       <section class="panel">
         <div class="panel-head">
-          <h2>Your four price sites</h2>
-          <p class="hint">New figures make the Avg market value. Used figures price a used copy. Leave a box blank if that site has no sales.</p>
+          <h2 id="coreTitle">Your price sites</h2>
+          <p class="hint">Filled in by a lookup. New figures make the Avg market value; used figures price a used copy. A site shows here once its key is set in the Pricing API.</p>
         </div>
         <div class="tbl"><table>
           <thead><tr><th>Site</th><th>Use</th><th>New $</th><th>Used $</th></tr></thead>
@@ -287,10 +287,10 @@ td input{width:110px;padding:7px 8px}
         <p class="hint" id="lrNote" style="margin-top:10px"></p>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="extraPanel">
         <div class="panel-head">
           <h2>Other sites to check</h2>
-          <p class="hint">Optional, and not part of the price. A lookup fills in LEGO.com (from Brickset; it also ticks "LEGO still sells this set") and eBay's current listings (median asking price, once eBay keys are set up). The other sites have no data feed the Brick Checker can read, so open a link and type what you see if you want to compare. Their average shows below, with a warning if the shelf price is far off.</p>
+          <p class="hint">Not part of the price. A lookup fills these in: LEGO.com retail (from Brickset; it also ticks "LEGO still sells this set"), eBay's median asking price and Best Buy's current price. eBay and Best Buy appear once their keys are set in the Pricing API. Their average shows below, with a warning if the shelf price is far off.</p>
         </div>
         <div class="tbl"><table>
           <thead><tr><th>Site</th><th>Shows</th><th>New $</th><th>Used $</th></tr></thead>
@@ -444,29 +444,21 @@ td input{width:110px;padding:7px 8px}
 
 <script src="pricing.js"></script>
 <script>
-// The four sources the tracker averages (Pricing tab, cols N, O, Q, R)
 // BrickLink catalog letter per item type
 const BL_LETTER = {set:"S", minifig:"M", part:"P", element:"P"};
+// Only sites a lookup fills in. `key` is the Apps Script source; a row stays hidden until that source has its key.
 const CORE = [
-  {id:"bs", name:"Brickset", note:"Value, new", url:s=> s.type==="set" ? `https://brickset.com/sets/${s.full}` : `https://brickset.com/search?query=${s.num}`},
-  {id:"bl6", name:"BrickLink", note:"6-month sold avg", url:s=>`https://www.bricklink.com/v2/catalog/catalogitem.page?${BL_LETTER[s.type]}=${s.type==="set"?s.full:s.num}#T=P`},
-  {id:"be", name:"BrickEconomy", note:"Value", url:s=>`https://www.brickeconomy.com/search?query=${s.num}`},
-  {id:"bo", name:"Brick Owl", note:"Sold avg", url:s=>`https://www.brickowl.com/search/catalog?query=${s.num}`},
+  {id:"bl6", name:"BrickLink", note:"6-month sold avg", key:"bricklink", url:s=>`https://www.bricklink.com/v2/catalog/catalogitem.page?${BL_LETTER[s.type]}=${s.type==="set"?s.full:s.num}#T=P`},
+  {id:"be", name:"BrickEconomy", note:"Value", key:"brickeconomy", url:s=>`https://www.brickeconomy.com/search?query=${s.num}`},
+  {id:"bo", name:"Brick Owl", note:"Sold avg", key:"brickowl", url:s=>`https://www.brickowl.com/search/catalog?query=${s.num}`},
 ];
 const EXTRA = [
-  {id:"ebs", name:"eBay", note:"Sold listings", kind:"Sold", url:s=>`https://www.ebay.com/sch/i.html?_nkw=${s.q}&LH_Sold=1&LH_Complete=1`},
-  {id:"wp", name:"WorthPoint", note:"Sold history", kind:"Sold", url:s=>`https://www.worthpoint.com/inventory/search?query=${s.q}`},
-  {id:"ebl", name:"eBay", note:"Active listings, filled in", kind:"Asking", url:s=>`https://www.ebay.com/sch/i.html?_nkw=${s.q}`},
-  {id:"amz", name:"Amazon", note:"New, incl. 3rd party", kind:"Asking", url:s=>`https://www.amazon.com/s?k=${s.q}`},
-  {id:"wm", name:"Walmart", note:"New", kind:"Asking", url:s=>`https://www.walmart.com/search?q=${s.q}`},
-  {id:"tg", name:"Target", note:"New", kind:"Asking", url:s=>`https://www.target.com/s?searchTerm=${s.q}`},
-  {id:"mc", name:"Mercari", note:"Marketplace", kind:"Asking", url:s=>`https://www.mercari.com/search/?keyword=${s.q}`},
-  {id:"fb", name:"Facebook Marketplace", note:"Local", kind:"Asking", url:s=>`https://www.facebook.com/marketplace/search/?query=${s.q}`},
-  {id:"ou", name:"OfferUp", note:"Local", kind:"Asking", url:s=>`https://offerup.com/search?q=${s.q}`},
-  {id:"lg", name:"LEGO.com", note:"Filled in if still sold", kind:"Retail", url:s=>`https://www.lego.com/en-us/search?q=${s.num}`},
+  {id:"lg", name:"LEGO.com", note:"Retail, if still sold", kind:"Retail", key:"brickset", url:s=>`https://www.lego.com/en-us/search?q=${s.num}`},
+  {id:"ebl", name:"eBay", note:"Active listings, median", kind:"Asking", key:"ebay", url:s=>`https://www.ebay.com/sch/i.html?_nkw=${s.q}`},
+  {id:"bby", name:"Best Buy", note:"Current price", kind:"Retail", key:"bestbuy", url:s=>`https://www.bestbuy.com/site/searchpage.jsp?st=${s.q}`},
 ];
 // Example: 42127 row from the user's Pricing tab
-const EXAMPLE = {bs:107.00, bl6:113.04, be:140.00, bo:133.02};
+const EXAMPLE = {bl6:113.04, be:140.00, bo:133.02};
 
 const $ = id => document.getElementById(id);
 const parse = v => { const n = parseFloat(String(v).replace(/[$,\s]/g,"")); return isFinite(n) && n>0 ? n : null; };
@@ -505,7 +497,23 @@ function buildRows(prefill){
   $("coreRows").innerHTML = ""; $("extraRows").innerHTML = "";
   CORE.forEach(s=>$("coreRows").appendChild(row(s, prefill && prefill[s.id], `<span class="kind in">In average</span>`)));
   EXTRA.forEach(s=>$("extraRows").appendChild(row(s, null, `<span class="kind">${s.kind}</span>`)));
-  refreshLinks();
+  refreshLinks(); applyKeys();
+}
+// Show a site only once its source has a key in the Apps Script (status "ready"); until the first status arrives, show all
+let keyStatus = null;
+function applyKeys(st){
+  if(st) keyStatus = st;
+  const on = site => !keyStatus || keyStatus[site.key]==="ready";
+  let anyExtra = false;
+  [...CORE, ...EXTRA].forEach(site=>{
+    const tr = document.querySelector(`tr[data-id="${site.id}"]`); if(!tr) return;
+    const show = on(site); tr.hidden = !show;
+    if(!show){ $("p_"+site.id).value = ""; $("u_"+site.id).value = ""; }
+    if(show && EXTRA.includes(site)) anyExtra = true;
+  });
+  $("extraPanel").hidden = !anyExtra;
+  const n = CORE.filter(on).length;
+  $("coreTitle").textContent = n===1 ? "Your price site" : `Your ${["","one","two","three"][n]||n} price sites`;
 }
 function refreshLinks(){
   const s = setInfo();
@@ -519,7 +527,7 @@ const mean = a => a.reduce((x,y)=>x+y,0)/a.length;
 let summary = "", current = {};
 
 // Map page inputs to the shared engine's site names
-const SITE_KEY = {bs:"brickset", bl6:"bricklink6", be:"brickeconomy", bo:"brickowl"};
+const SITE_KEY = {bl6:"bricklink6", be:"brickeconomy", bo:"brickowl"};
 function engineInput(){
   const nw = {bricklink3: $("bl3").value}, used = {};
   CORE.forEach(c=>{ nw[SITE_KEY[c.id]] = $("p_"+c.id).value; used[SITE_KEY[c.id]] = $("u_"+c.id).value; });
@@ -558,7 +566,7 @@ function calc(){
   const step2 = R.lrSource==="override" ? [lr, "Your override replaces the three figures"]
     : R.lrSource==="retail" ? [lr, "Retail, because LEGO still sells this set"]
     : bcp!=null ? [bcp, "Highest of the three figures above"]
-    : avg!=null ? [avg, "No BrickLink or BrickEconomy figure, so the four-site average"] : [null, "Look up an item or enter prices"];
+    : avg!=null ? [avg, "No BrickLink or BrickEconomy figure, so the price-site average"] : [null, "Look up an item or enter prices"];
   $("s3").textContent = money(step2[0]); $("s3m").textContent = step2[1];
   const raised = !!(floor && step2[0]!=null && step2[0] < floor);
   $("s2").textContent = floor ? money(floor) : "–";
@@ -569,7 +577,7 @@ function calc(){
   $("s4m").textContent = normal==null ? "Rounded to the nearest $5"
     : !isSetType ? "Minifigs and parts are not rounded to $5"
     : raised ? `Raised to the floor, then rounded to whole dollars` : `${money(step2[0])} rounded to the nearest $5`;
-  $("refAvg").textContent = avg!=null ? `For reference only (not used): average of ${R.sourcesInAverage} of 4 sites is ${money(avg)}.` : "";
+  $("refAvg").textContent = avg!=null ? `For reference only (not used): average of ${R.sourcesInAverage} price site${R.sourcesInAverage>1?"s":""} is ${money(avg)}.` : "";
 
   const reason = $("reason").value.trim();
   $("reasonErr").hidden = !(pct>0 && !reason);
@@ -585,7 +593,7 @@ function calc(){
   $("usedAvgMeta").textContent = usedCoreN ? `${usedCoreN} source${usedCoreN>1?"s":""}` : "Optional";
   $("usedVal").textContent = money(usedPx, false);
   $("usedWhy").textContent = usedPx==null ? "Enter used prices from the sites"
-    : `Average of ${R.usedSources} ${R.usedFrom==="core"?"of 4 sites":"other site"+(R.usedSources>1?"s":"")}, ${money(R.usedAvgMarketValue)}`;
+    : `Average of ${R.usedSources} ${R.usedFrom==="core"?"of the price sites":"other site"+(R.usedSources>1?"s":"")}, ${money(R.usedAvgMarketValue)}`;
   current = {set:s.raw, name:$("setName").value.trim(), newPx:finalPx, usedPx};
 
   // Other sites check
@@ -822,7 +830,7 @@ async function onGoogle(r){
     if(!useSession(j.session)) throw new Error("The web app sent back an unusable session");
     keep.set(j.session, $("stayIn").checked);
     $("gateMsg").textContent = ""; unlock();
-    apiCall({status:1}).then(st=>connSummary(st)).catch(()=>{});
+    apiCall({status:1}).then(st=>{ connSummary(st); applyKeys(st); }).catch(()=>{});
   }catch(e){ $("gateMsg").textContent = connError(e); }
 }
 $("signOut").addEventListener("click", ()=>{
@@ -838,15 +846,15 @@ function connSummary(st){
   $("connSummary").textContent = on.length ? `Connected: ${on.map(k=>({bricklink:"BrickLink",brickset:"Brickset",brickeconomy:"BrickEconomy",brickowl:"Brick Owl",rebrickable:"Rebrickable"}[k])).join(", ")}` : "Connected, but no source keys are set yet.";
 }
 // Open straight away if this device is still signed in; the web app re-checks on every request
-if(useSession(keep.get())){ unlock(); apiCall({status:1}).then(st=>connSummary(st)).catch(()=>{}); }
+if(useSession(keep.get())){ unlock(); apiCall({status:1}).then(st=>{ connSummary(st); applyKeys(st); }).catch(()=>{}); }
 else lock("");
 $("testConn").addEventListener("click", ()=>{
   api.url = $("apiUrl").value.trim() || DEFAULT_API_URL; $("apiUrl").value = api.url;
   store.set("bpc.apiUrl", api.url);
   $("connMsg").textContent = "Testing…";
   apiCall({status:1}).then(st=>{
-    const parts = ["rebrickable","brickset","bricklink","brickeconomy","brickowl"].map(k=>`${k}: ${st[k]}`);
-    $("connMsg").textContent = "Connected. " + parts.join(" · "); connSummary(st);
+    const parts = ["rebrickable","brickset","bricklink","brickeconomy","brickowl","ebay","bestbuy"].map(k=>`${k}: ${st[k]}`);
+    $("connMsg").textContent = "Connected. " + parts.join(" · "); connSummary(st); applyKeys(st);
   }).catch(err=>{ $("connMsg").textContent = connError(err); });
 });
 function connError(err){
@@ -877,11 +885,11 @@ function valuesFromLookup(r){
   const bl = (r.prices && r.prices.bricklink) || {}, be = (r.prices && r.prices.brickeconomy) || {}, bo = (r.prices && r.prices.brickowl) || {};
   beProblem = /^(error|rate limited)/.test(String(be.status||""));
   const n = bl.new || {}, u = bl.used || {};
-  const lego = (r.prices && r.prices.lego) || {}, eb = (r.prices && r.prices.ebay) || {};
+  const lego = (r.prices && r.prices.lego) || {}, eb = (r.prices && r.prices.ebay) || {}, bby = (r.prices && r.prices.bestbuy) || {};
   blInfo = bl.status === "ok" || n.status === "ok" ? n : null;
   return {
     name: r.name || "", rrp: r.rrp, stillSold: r.type==="set" && lego.status==="ok" ? !!lego.stillSold : null,
-    p: {bl6: n.avg6, be: be.newValue, bo: bo.newValue, lg: lego.stillSold ? lego.retail : null, ebl: eb.newValue},
+    p: {bl6: n.avg6, be: be.newValue, bo: bo.newValue, lg: lego.stillSold ? lego.retail : null, ebl: eb.newValue, bby: bby.newValue},
     u: {bl6: u.avg6, be: be.usedValue, bo: bo.usedValue, ebl: eb.usedValue}, bl3: n.avg3,
     engine: {itemType: r.type, rrp: r.rrp, "new": {bricklink6:n.avg6, bricklink3:n.avg3, brickeconomy:be.newValue, brickowl:bo.newValue}, used:{bricklink6:u.avg6, brickeconomy:be.usedValue, brickowl:bo.usedValue}}
   };
@@ -893,7 +901,7 @@ function srcPills(r){
   if(r.type==="set") add("Brickset", st.brickset && st.brickset.status);
   add("BrickLink", st.bricklink && st.bricklink.status);
   if(r.type==="set"||r.type==="minifig"){ add("BrickEconomy", st.brickeconomy && st.brickeconomy.status); add("Brick Owl", st.brickowl && st.brickowl.status); }
-  if(r.type==="set"){ add("eBay", st.ebay && st.ebay.status); if(st.lego && st.lego.status==="ok") pills.push(`<span class="src ok">LEGO.com: ${st.lego.stillSold?"still sold":"no longer sold"}</span>`); }
+  if(r.type==="set"){ if(st.ebay && st.ebay.status!=="no key") add("eBay", st.ebay.status); if(st.bestbuy && st.bestbuy.status!=="no key") add("Best Buy", st.bestbuy.status); if(st.lego && st.lego.status==="ok") pills.push(`<span class="src ok">LEGO.com: ${st.lego.stillSold?"still sold":"no longer sold"}</span>`); }
   return pills.join("");
 }
 
@@ -910,10 +918,11 @@ function runLookup(){
     if(seq!==lookupSeq) return;                      // a newer lookup started
     $("lookupBtn").disabled = false;
     if(!r.found){ $("lookupState").textContent = `Nothing found for ${s.raw}`; $("srcStatus").innerHTML = srcPills(r); return; }
+    if(r.sourcesStatus) applyKeys(r.sourcesStatus);
     const v = valuesFromLookup(r);
     setVal("setName", v.name); setVal("rrp", v.rrp); setVal("bl3", v.bl3);
-    Object.entries(v.p).forEach(([k,x])=>setVal("p_"+k, x));
-    Object.entries(v.u).forEach(([k,x])=>setVal("u_"+k, x));
+    Object.entries(v.p).forEach(([k,x])=>$("p_"+k) && !$("p_"+k).closest("tr").hidden && setVal("p_"+k, x));
+    Object.entries(v.u).forEach(([k,x])=>$("u_"+k) && !$("u_"+k).closest("tr").hidden && setVal("u_"+k, x));
     if(v.stillSold!=null) $("atRetail").checked = v.stillSold;   // from Brickset: LEGO still sells it in the US
     $("itemName").textContent = r.name || s.raw;
     $("itemKind").textContent = TYPE_LABEL[r.type] + (r.color && r.color.name ? ` · ${r.color.name}` : "") + (r.elementOf ? ` · part ${r.elementOf}` : "");
