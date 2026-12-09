@@ -173,6 +173,11 @@ td input{width:110px;padding:7px 8px}
 .owntbl .acts{display:flex;gap:6px;justify-content:flex-end}
 .owntbl .acts button{padding:5px 9px;font-size:13px}
 .owntbl small{display:block;color:var(--muted);font-size:12px}
+/* Owned list: its own scrolling box with a sticky header, so the page doesn't run on forever */
+.ownbox{max-height:min(560px,65vh);overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface);overscroll-behavior:contain}
+.ownbox thead th{position:sticky;top:0;z-index:1;background:var(--surface);box-shadow:inset 0 -1px 0 var(--line)}
+.ownfind{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
+.ownfind input{flex:1 1 220px;max-width:360px}
 .pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--sunk)}
 @media (max-width:900px){
   .main{grid-template-columns:1fr}
@@ -432,7 +437,11 @@ td input{width:110px;padding:7px 8px}
       <button type="button" id="priceAllBtn">Price all with live data</button>
     </div>
     <div class="ownsum" id="ownSum"></div>
-    <div class="tbl"><table class="owntbl">
+    <div class="ownfind" id="ownFind" hidden>
+      <input type="search" id="ownSearch" placeholder="Filter by set number or name" aria-label="Filter owned sets">
+      <span class="hint" id="ownCount"></span>
+    </div>
+    <div class="ownbox" id="ownBox"><table class="owntbl">
       <thead><tr><th>Set</th><th>Condition</th><th>Qty</th><th>New price</th><th>Used price</th><th>Value</th><th>Priced</th><th></th></tr></thead>
       <tbody id="ownRows"></tbody>
     </table></div>
@@ -646,6 +655,17 @@ $("copyBtn").addEventListener("click", ()=>{
 });
 
 // ---------- Owned sets ----------
+function filterOwned(){
+  const q = $("ownSearch").value.trim().toLowerCase();
+  let shown = 0;
+  [...$("ownRows").rows].forEach((tr,i)=>{
+    const o = owned[i] || {};
+    const hit = !q || String(o.set||"").toLowerCase().includes(q) || String(o.name||"").toLowerCase().includes(q);
+    tr.hidden = !hit; if(hit) shown++;
+  });
+  $("ownCount").textContent = q ? `${shown} of ${owned.length} shown` : `${owned.length} line${owned.length===1?"":"s"}`;
+}
+
 
 const FORM_IDS = ["itemType","setNum","setName","rrp","cost","lr","bl3","pct","reason"];
 function snapshot(){
@@ -685,6 +705,8 @@ function renderOwned(){
     tb.appendChild(tr);
   });
   $("ownEmpty").hidden = owned.length > 0;
+  $("ownBox").hidden = $("ownFind").hidden = owned.length === 0;
+  filterOwned();
   const count = owned.reduce((a,o)=>a+(o.qty||1),0);
   const tNew = owned.filter(o=>o.cond==="new").reduce((a,o)=>a+(valueOf(o)||0),0);
   const tUsed = owned.filter(o=>o.cond==="used").reduce((a,o)=>a+(valueOf(o)||0),0);
@@ -695,6 +717,7 @@ function renderOwned(){
     <div class="stat"><span>Used sets value</span><b>${money(tUsed,false)}</b></div>
     <div class="stat"><span>Total value</span><b>${money(tNew+tUsed,false)}</b><span>${missing?`${missing} without a price for their condition`:"&nbsp;"}</span></div>` : "";
 }
+$("ownSearch").addEventListener("input", filterOwned);
 $("ownRows").addEventListener("change", e=>{
   const i = e.target.dataset.i, k = e.target.dataset.k; if(i==null || !k) return;
   if(k==="cond") owned[i].cond = e.target.value;
