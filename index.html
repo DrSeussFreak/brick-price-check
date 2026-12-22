@@ -505,6 +505,7 @@ function row(site, val, kindHtml){
 function buildRows(prefill){
   $("coreRows").innerHTML = ""; $("extraRows").innerHTML = "";
   CORE.forEach(s=>$("coreRows").appendChild(row(s, prefill && prefill[s.id], `<span class="kind in">In average</span>`)));
+  if(prefill) ["rrp", ...CORE.map(s=>"p_"+s.id)].forEach(id=>{ $(id).dataset.auto = "1"; });   // sample figures, not typed in
   EXTRA.forEach(s=>$("extraRows").appendChild(row(s, null, `<span class="kind">${s.kind}</span>`)));
   refreshLinks(); applyKeys();
 }
@@ -668,10 +669,12 @@ function filterOwned(){
 
 
 const FORM_IDS = ["itemType","setNum","setName","rrp","cost","lr","bl3","pct","reason"];
+const priceIds = ()=> ["rrp", "bl3", ...[...CORE, ...EXTRA].flatMap(x=>["p_"+x.id, "u_"+x.id])];
 function snapshot(){
   const snap = {f:{}, p:{}, u:{}, atRetail:$("atRetail").checked, cond:$("cond").value};
   FORM_IDS.forEach(id=>snap.f[id]=$(id).value);
   [...CORE, ...EXTRA].forEach(x=>{ snap.p[x.id]=$("p_"+x.id).value; snap.u[x.id]=$("u_"+x.id).value; });
+  snap.auto = priceIds().filter(id=>$(id).dataset.auto);   // which prices came from a lookup, not typed
   return snap;
 }
 function restore(snap){
@@ -679,6 +682,7 @@ function restore(snap){
   $("atRetail").checked = !!snap.atRetail; $("cond").value = snap.cond || "0";
   buildRows(null);
   [...CORE, ...EXTRA].forEach(x=>{ $("p_"+x.id).value = snap.p[x.id]||""; $("u_"+x.id).value = snap.u[x.id]||""; });
+  priceIds().forEach(id=>{ const el=$(id); if(el.value && (!snap.auto || snap.auto.includes(id))) el.dataset.auto="1"; else delete el.dataset.auto; });
   $("exampleBadge").hidden = true; lastLooked = setInfo().raw;
   $("itemName").textContent = snap.f.setName || snap.f.setNum; $("itemMeta").textContent = "Saved prices; choose Look up to refresh from live data";
   $("colorWrap").hidden = !["part","element"].includes(setInfo().type);
@@ -900,7 +904,16 @@ function showColors(list, chosen){
   const sel = $("partColor");
   sel.innerHTML = `<option value="">Pick a color</option>` + (list||[]).map(c=>`<option value="${c.id}"${String(c.id)===String(chosen)?" selected":""}>${esc(c.name)}${c.qty?` (${c.qty})`:""}</option>`).join("");
 }
-function setVal(id, v){ const el=$(id); if(v!=null && v!==""){ el.value = v; el.classList.add("filled"); } }
+function setVal(id, v){ const el=$(id); if(v!=null && v!==""){ el.value = v; el.classList.add("filled"); el.dataset.auto = "1"; } }
+// Before a lookup, drop prices the page filled in (sample or earlier lookup) so a site that doesn't answer shows blank. Typed prices stay.
+function clearAutoPrices(){
+  priceIds().forEach(id=>{
+    const el = $(id); if(!el.dataset.auto) return;
+    el.value = ""; el.classList.remove("filled"); delete el.dataset.auto;
+  });
+  blInfo = null; beProblem = false; $("exampleBadge").hidden = true; calc();
+}
+document.addEventListener("input", e=>{ if(e.target.dataset && e.target.dataset.auto){ delete e.target.dataset.auto; e.target.classList.remove("filled"); } });
 
 // Turn a lookup result into engine input and form values
 let beProblem = false, blInfo = null;
@@ -936,6 +949,7 @@ function runLookup(){
   if(!api.url){ $("lookupState").textContent = "Connect live data to fill this in automatically"; $("itemName").textContent = s.raw; return; }
   const color = $("partColor").value;
   const seq = ++lookupSeq;
+  clearAutoPrices();
   $("lookupState").textContent = "Looking up…"; $("lookupBtn").disabled = true;
   apiCall({lookup:s.raw, type:$("itemType").value, color}).then(r=>{
     if(seq!==lookupSeq) return;                      // a newer lookup started
