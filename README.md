@@ -1,4 +1,4 @@
-# DrSeussFreak's Brick Checker
+# DrSeussFreak's BrickCheckarr
 
 Look up any LEGO set, minifigure, part or element by number. Price it new and used from live market data, and keep a list of what you own.
 
@@ -12,10 +12,10 @@ Look up any LEGO set, minifigure, part or element by number. Price it new and us
 
 ## How a set is priced
 
-1. **Brick Checker price**: the highest of the BrickLink 3-month sold average, the BrickLink 6-month sold average and the BrickEconomy value (new). BrickLink averages count every unit sold in whole calendar months, VAT included, leaving out sales more than 2 standard deviations from the average.
+1. **BrickCheckarr price**: the highest of the BrickLink 3-month sold average, the BrickLink 6-month sold average and the BrickEconomy value (new). BrickLink averages count every unit sold in whole calendar months, VAT included, leaving out sales more than 2 standard deviations from the average.
 2. **Price floor**: retail (Brickset RRP), or the initial cost if that's higher.
-3. **Recommended price**: the Brick Checker price, never below the floor. The average of Brickset, BrickLink, BrickEconomy and Brick Owl is shown for reference.
-4. **Normal shelf price**: the Brick Checker price (or your override) rounded to $5, never below the floor. Retail when LEGO still sells the set.
+3. **Recommended price**: the BrickCheckarr price, never below the floor. The average of Brickset, BrickLink, BrickEconomy and Brick Owl is shown for reference.
+4. **Normal shelf price**: the BrickCheckarr price (or your override) rounded to $5, never below the floor. Retail when LEGO still sells the set.
 5. **Never below retail unless discounted.** Condition discounts: minor dents 5%, major crease 10%, crushed box 15%, box opened with bags sealed 15%.
 6. **Used price**: the average of the used figures, rounded to $1.
 7. **Consignment split**: consignor 65%, store 35%. The member/employee 5% is split on the discounted price.

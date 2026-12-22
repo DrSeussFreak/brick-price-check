@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DrSeussFreak&#39;s Brick Checker</title>
+<title>DrSeussFreak&#39;s BrickCheckarr</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -192,7 +192,7 @@ td input{width:110px;padding:7px 8px}
 <div class="gate" id="gate">
   <div class="gatecard">
     <img class="logo" src="logo.jpg" alt="">
-    <h1 class="gatetitle">DrSeussFreak&#39;s Brick Checker</h1>
+    <h1 class="gatetitle">DrSeussFreak&#39;s BrickCheckarr</h1>
     <p class="hint">Private. Sign in with your Google account to continue.</p>
     <div id="gateBtn" class="gatebtn"></div>
     <label class="check"><input type="checkbox" id="stayIn" checked> Stay signed in on this device</label>
@@ -206,8 +206,8 @@ td input{width:110px;padding:7px 8px}
     <img class="logo" src="logo.jpg" alt="" onerror="this.remove()">
     <div>
       <div class="eyebrow">DrSeussFreak · LEGO pricing</div>
-      <h1>DrSeussFreak&#39;s Brick Checker</h1>
-      <p>Look up any LEGO set, minifigure or part and price it from live market data: BrickLink, BrickEconomy, Brickset and Brick Owl, The Brick Checker price is the highest of the BrickLink 3-month and 6-month sold averages and BrickEconomy. Never below retail unless you apply a condition discount.</p>
+      <h1>DrSeussFreak&#39;s BrickCheckarr</h1>
+      <p>Look up any LEGO set, minifigure or part and price it from live market data: BrickLink, BrickEconomy, Brickset and Brick Owl, The BrickCheckarr price is the highest of the BrickLink 3-month and 6-month sold averages and BrickEconomy. Never below retail unless you apply a condition discount.</p>
     </div>
     </div>
     <div style="display:grid;gap:8px;justify-items:end">
@@ -282,7 +282,7 @@ td input{width:110px;padding:7px 8px}
       <section class="panel">
         <div class="panel-head">
           <h2>LR Suggested Price</h2>
-          <p class="hint">The Brick Checker price is the highest of the BrickLink 3-month and 6-month sold averages and the BrickEconomy value, or retail when LEGO still sells the set. Enter a price only to override it.</p>
+          <p class="hint">The BrickCheckarr price is the highest of the BrickLink 3-month and 6-month sold averages and the BrickEconomy value, or retail when LEGO still sells the set. Enter a price only to override it.</p>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end">
           <label>Price override<input id="lr" class="num" inputmode="decimal" placeholder="$ optional"></label>
@@ -315,7 +315,7 @@ td input{width:110px;padding:7px 8px}
         <div class="step src" id="stBl6"><span class="k">BrickLink, last 6 months<small id="stBl6m">Average of units sold</small></span><span class="v" id="vBl6">–</span></div>
         <div class="step src" id="stBe"><span class="k">BrickEconomy<small>Estimated value</small></span><span class="v" id="vBe">–</span></div>
         <div class="op">2 · Take the highest</div>
-        <div class="step total"><span class="k">Brick Checker price<small id="s3m">Highest of the three figures above</small></span><span class="v" id="s3">–</span></div>
+        <div class="step total"><span class="k">BrickCheckarr price<small id="s3m">Highest of the three figures above</small></span><span class="v" id="s3">–</span></div>
         <div class="op">3 · Never below the floor</div>
         <div class="step" id="floorStep"><span class="k">Price floor<small id="s2m">Retail or your cost, whichever is higher</small></span><span class="v" id="s2">–</span></div>
         <div class="op">4 · Round for the shelf tag</div>
@@ -557,7 +557,7 @@ function calc(){
   $("avgMeta").textContent = R.sourcesInAverage ? `${R.sourcesInAverage} source${R.sourcesInAverage>1?"s":""}, range ${money(R.sourceRange[0])}–${money(R.sourceRange[1])}` : "Enter at least one site";
 
   const P = R.lrParts || {}, partTxt = [["BL3",P.bricklink3],["BL6",P.bricklink6],["BE",P.brickeconomy]].map(([k,v])=>`${k} ${v==null?"none":money(v)}`).join(", ");
-  const lrSrc = {override:"your override", formula:`Brick Checker price: highest of ${partTxt}`, retail:"retail"}[R.lrSource];
+  const lrSrc = {override:"your override", formula:`BrickCheckarr price: highest of ${partTxt}`, retail:"retail"}[R.lrSource];
   const blLine = blInfo ? ` BrickLink sold, new (all | US sellers): 3 months ${money(blInfo.avg3)} (${blInfo.sales3||0}) | ${money(blInfo.us3)} (${blInfo.usSales3||0}); 6 months ${money(blInfo.avg6)} (${blInfo.sales6||0}) | ${money(blInfo.us6)} (${blInfo.usSales6||0})${(blInfo.dropped3||blInfo.dropped6)?`; ${(blInfo.dropped3||0)+(blInfo.dropped6||0)} outlier sale${((blInfo.dropped3||0)+(blInfo.dropped6||0))>1?"s":""} left out`:""}.` : "";
   $("lrNote").textContent = lr==null ? "No LR price yet. The shelf price falls back to the recommended price."
     : `Using ${money(lr)} (${lrSrc}).` + (beProblem && !$("lr").value ? " BrickEconomy is unavailable right now, so this may be low. Try again later." : R.lrSource==="formula" ? " Sales in other currencies use the day's exchange rate, so this can move by a few cents." : "") + blLine;
