@@ -439,7 +439,7 @@ function cached_(key, fn, keep) {
 }
 function noSourceErrors_(r) {
   var p = (r && r.prices) || {};
-  return !Object.keys(p).some(function (k) { return /^(error|rate limited)/.test(String(p[k] && p[k].status)); });
+  return !Object.keys(p).some(function (k) { return p[k] && (p[k].saved || /^(error|rate limited)/.test(String(p[k].status))); });
 }
 
 function fetchJson_(url, opts) {
@@ -658,18 +658,45 @@ function blColors_() {
 }
 
 /* ---------- BrickEconomy (field names matched loosely; check ?debug=1) ---------- */
+// BrickEconomy allows 100 requests a day (reset 00:00 UTC). The last good price of each item is kept in user
+// properties ("beok:..."; the web app runs as its owner), not Script properties: with over 50 of those the settings page
+// can't be edited, and that's where keys are added. Under a day old it is used as is; when BrickEconomy can't answer, it is returned with
+// saved: true and asOf (ISO date) so the page can say how old it is.
+var BE_FRESH_MS = 24 * 60 * 60 * 1000;
 function brickeconomy_(kind, no) {
   var key = prop_("BRICKECONOMY_API_KEY");
   if (!key) return { status: "no key" };
-  var cache = CacheService.getScriptCache();
-  if (cache.get("be:limited")) return { status: "rate limited; try later" };
-  return cached_("be:" + kind + ":" + String(no).toLowerCase(), function () { return beFetch_(kind, no, key); }, function (v) { return v.status === "ok"; });
+  var id = "beok:" + kind + ":" + String(no).toLowerCase(), last = beLast_(id);
+  if (last && Date.now() - last.t < BE_FRESH_MS) return beSaved_(last, false);
+  var v = CacheService.getScriptCache().get("be:limited") ? { status: "rate limited; try later" } : beFetch_(kind, no, key);
+  if (v.status === "ok") {
+    // Only real figures are kept, so an empty answer can't replace a price
+    if (v.newValue || v.usedValue) try {
+      PropertiesService.getUserProperties().setProperty(id, JSON.stringify({ t: Date.now(), n: v.newValue, u: v.usedValue, r: v.rrp, m: v.name, y: v.year }));
+    } catch (e) { console.warn("BrickEconomy price not saved: " + e.message); }   // storage full: the lookup still works
+    return v;
+  }
+  return last && /^(error|rate limited)/.test(v.status) ? beSaved_(last, true, v.status) : v;
+}
+function beLast_(id) {
+  try { var o = JSON.parse(PropertiesService.getUserProperties().getProperty(id) || "null"); return o && o.t ? o : null; } catch (e) { return null; }
+}
+function beSaved_(o, old, why) {
+  var r = { status: "ok", name: o.m, year: o.y, newValue: o.n, usedValue: o.u, rrp: o.r, asOf: new Date(o.t).toISOString() };
+  if (old) { r.saved = true; r.reason = why; }
+  return r;
 }
 function beFetch_(kind, no, key) {
-  var r = fetchJson_("https://www.brickeconomy.com/api/v1/" + kind + "/" + encodeURIComponent(no) + "?currency=USD",
-    { headers: { "x-apikey": key, Accept: "application/json" } });
+  var r;
+  try {
+    r = fetchJson_("https://www.brickeconomy.com/api/v1/" + kind + "/" + encodeURIComponent(no) + "?currency=USD",
+      { headers: { "x-apikey": key, Accept: "application/json" } });
+  } catch (e) { console.warn("BrickEconomy couldn't be reached"); return { status: "error connecting" }; }
+  // Apps Script > Executions shows this, e.g. QuotaExceededError (daily) or TooManyRequestsError (per minute)
+  if (r.code !== 200 && r.code !== 404) console.warn("BrickEconomy HTTP " + r.code + ": " + String(r.text).slice(0, 300));
   if (r.code === 404) return { status: "not found" };
-  if (r.code === 429) { CacheService.getScriptCache().put("be:limited", "1", 3600); return { status: "rate limited; try later" }; }
+  // A per-minute limit clears in a minute; the daily one is checked again each hour
+  if (r.code === 429) { CacheService.getScriptCache().put("be:limited", "1", /TooManyRequests/i.test(r.text) ? 60 : 3600); return { status: "rate limited; try later" }; }
   if (r.code !== 200 || !r.json) return { status: "error " + r.code };
   var d = r.json.data || r.json;
   function find(re) {
@@ -700,7 +727,7 @@ function lookup_(raw, type, color, debug) {
   if (!q) return { error: "Enter a set, minifig, part or element number" };
   type = (type && type !== "auto") ? type : detectType_(q);
   // "v2": bump when the lookup result changes shape, so cached lookups from older code are not served
-  var key = "lk:v5:" + type + ":" + q.toLowerCase() + ":" + (color || "");
+  var key = "lk:v6:" + type + ":" + q.toLowerCase() + ":" + (color || "");
   var res = cached_(key, function () {
     if (type === "set") {
       var r = lookupSet_(q);
