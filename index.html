@@ -81,6 +81,22 @@ td.site a{font-weight:600;text-decoration:none}
 td.site a:hover{text-decoration:underline}
 td.site small{display:block;color:var(--muted);font-size:12px;font-weight:400}
 td input{width:110px;padding:7px 8px}
+/* Price tables: when four columns don't fit, the "In average" pill moves under the site name so New $ and Used $ both stay visible */
+.pricetbl{container-type:inline-size}
+@container (max-width:479px){
+  .pricetbl table{min-width:0;display:block}
+  .pricetbl thead,.pricetbl tbody{display:block}
+  .pricetbl tr:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 88px 88px;column-gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+  .pricetbl tbody tr:last-child{border-bottom:0}
+  .pricetbl th,.pricetbl td{border-bottom:0;padding-inline:0}
+  .pricetbl th:nth-child(2){display:none}
+  .pricetbl td{padding-block:8px;grid-row:1/3}
+  .pricetbl td.site{grid-area:1/1;padding-bottom:4px;white-space:normal}
+  .pricetbl td:nth-child(2){grid-area:2/1;padding-top:0}
+  .pricetbl td:nth-child(3){grid-column:2}
+  .pricetbl td:nth-child(4){grid-column:3}
+  .pricetbl td input{width:100%}
+}
 .kind{font-size:11px;padding:2px 7px;border-radius:99px;background:var(--sunk);color:var(--muted);white-space:nowrap}
 .kind.in{color:var(--good)}
 .kind.lr{color:var(--link)}
@@ -269,7 +285,7 @@ td input{width:110px;padding:7px 8px}
           <h2 id="coreTitle">Your price sites</h2>
           <p class="hint">Filled in by a lookup. New figures make the Avg market value; used figures price a used copy. A site shows here once its key is set in the Pricing API.</p>
         </div>
-        <div class="tbl"><table>
+        <div class="tbl pricetbl"><table>
           <thead><tr><th>Site</th><th>Use</th><th>New $</th><th>Used $</th></tr></thead>
           <tbody id="coreRows"></tbody>
         </table></div>
@@ -297,7 +313,7 @@ td input{width:110px;padding:7px 8px}
           <h2>Other sites to check</h2>
           <p class="hint">Not part of the price. A lookup fills these in: LEGO.com retail (from Brickset; it also ticks "LEGO still sells this set"), eBay's median asking price and Best Buy's current price. eBay and Best Buy appear once their keys are set in the Pricing API. Their average shows below, with a warning if the shelf price is far off.</p>
         </div>
-        <div class="tbl"><table>
+        <div class="tbl pricetbl"><table>
           <thead><tr><th>Site</th><th>Shows</th><th>New $</th><th>Used $</th></tr></thead>
           <tbody id="extraRows"></tbody>
         </table></div>
