@@ -561,7 +561,7 @@ function calc(){
   const lrSrc = {override:"your override", formula:`BrickCheckarr price: highest of ${partTxt}`, retail:"retail"}[R.lrSource];
   const blLine = blInfo ? ` BrickLink sold, new (all | US sellers): 3 months ${money(blInfo.avg3)} (${blInfo.sales3||0}) | ${money(blInfo.us3)} (${blInfo.usSales3||0}); 6 months ${money(blInfo.avg6)} (${blInfo.sales6||0}) | ${money(blInfo.us6)} (${blInfo.usSales6||0})${(blInfo.dropped3||blInfo.dropped6)?`; ${(blInfo.dropped3||0)+(blInfo.dropped6||0)} outlier sale${((blInfo.dropped3||0)+(blInfo.dropped6||0))>1?"s":""} left out`:""}.` : "";
   $("lrNote").textContent = lr==null ? "No LR price yet. The shelf price falls back to the recommended price."
-    : `Using ${money(lr)} (${lrSrc}).` + (beProblem && !$("lr").value ? " BrickEconomy is unavailable right now, so this may be low. Try again later." : R.lrSource==="formula" ? " Sales in other currencies use the day's exchange rate, so this can move by a few cents." : "") + blLine;
+    : `Using ${money(lr)} (${lrSrc}).` + (beProblem && !$("lr").value ? " BrickEconomy is unavailable right now, so this may be low. Try again later." : beSavedOn && !$("lr").value ? ` BrickEconomy is unavailable right now, so its saved price from ${beSavedOn} is used.` : R.lrSource==="formula" ? " Sales in other currencies use the day's exchange rate, so this can move by a few cents." : "") + blLine;
 
   const s4m = R.normalSource==="lr" ? `LR ${money(lr)} rounded to $5`
     : R.normalSource==="floor" ? `LR ${money(lr)} rounded to $5, raised to the floor`
@@ -911,15 +911,16 @@ function clearAutoPrices(){
     const el = $(id); if(!el.dataset.auto) return;
     el.value = ""; el.classList.remove("filled"); delete el.dataset.auto;
   });
-  blInfo = null; beProblem = false; $("exampleBadge").hidden = true; calc();
+  blInfo = null; beProblem = false; beSavedOn = ""; $("exampleBadge").hidden = true; calc();
 }
 document.addEventListener("input", e=>{ if(e.target.dataset && e.target.dataset.auto){ delete e.target.dataset.auto; e.target.classList.remove("filled"); } });
 
 // Turn a lookup result into engine input and form values
-let beProblem = false, blInfo = null;
+let beProblem = false, beSavedOn = "", blInfo = null;
+const savedOn = b => b && b.saved && b.asOf ? new Date(b.asOf).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}) : "";
 function valuesFromLookup(r){
   const bl = (r.prices && r.prices.bricklink) || {}, be = (r.prices && r.prices.brickeconomy) || {}, bo = (r.prices && r.prices.brickowl) || {};
-  beProblem = /^(error|rate limited)/.test(String(be.status||""));
+  beProblem = /^(error|rate limited)/.test(String(be.status||"")); beSavedOn = savedOn(be);
   const n = bl.new || {}, u = bl.used || {};
   const lego = (r.prices && r.prices.lego) || {}, eb = (r.prices && r.prices.ebay) || {}, bby = (r.prices && r.prices.bestbuy) || {};
   blInfo = bl.status === "ok" || n.status === "ok" ? n : null;
@@ -936,7 +937,7 @@ function srcPills(r){
   add("Rebrickable", r.rebrickable && r.rebrickable.status);
   if(r.type==="set") add("Brickset", st.brickset && st.brickset.status);
   add("BrickLink", st.bricklink && st.bricklink.status);
-  if(r.type==="set"||r.type==="minifig"){ add("BrickEconomy", st.brickeconomy && st.brickeconomy.status); add("Brick Owl", st.brickowl && st.brickowl.status); }
+  if(r.type==="set"||r.type==="minifig"){ add("BrickEconomy", savedOn(st.brickeconomy) ? `saved ${savedOn(st.brickeconomy)}` : st.brickeconomy && st.brickeconomy.status); add("Brick Owl", st.brickowl && st.brickowl.status); }
   if(r.type==="set"){ if(st.ebay && st.ebay.status!=="no key") add("eBay", st.ebay.status); if(st.bestbuy && st.bestbuy.status!=="no key") add("Best Buy", st.bestbuy.status); if(st.lego && st.lego.status==="ok") pills.push(`<span class="src ok">LEGO.com: ${st.lego.stillSold?"still sold":"no longer sold"}</span>`); }
   return pills.join("");
 }
