@@ -275,6 +275,7 @@ td input{width:110px;padding:7px 8px}
         <button type="button" id="testConn">Save and test</button>
       </div>
       <p class="hint" id="connMsg"></p>
+      <div class="hint" id="beUse" hidden></div>
     </div>
   </details>
 
@@ -882,7 +883,27 @@ $("signOut").addEventListener("click", ()=>{
 });
 setInterval(()=>{ if(auth.session && auth.exp < Date.now()) lock("Session ended; sign in again"); }, 60000);
 
+// Daily BrickEconomy requests from the Pricing API (days run on UTC, like the limit)
+function beUseText(list, now = Date.now()){
+  const day = new Date(now).toISOString().slice(0,10), at = iso => new Date(iso).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+  const line = d => {
+    let t = `${d.n} of 100`;
+    if(d.refused) t += `; refused ${d.refused===1?"once":d.refused+" times"}, first at ${at(d.first)} after ${d.before}: ${d.why}`;
+    if(d.refused && d.why==="daily limit reached" && d.n-d.refused<90) t += ". Another app probably used the rest";
+    return t;
+  };
+  const today = list.find(d=>d.day===day) || {n:0};
+  const reset = new Date(Date.parse(day+"T00:00:00Z")+864e5).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+  return ["BrickEconomy requests sent by BrickCheckarr, not counting BrickVault. The limit resets daily at "+reset+".", "Today: "+line(today),
+    ...list.filter(d=>d.day!==day).slice(0,6).map(d=>new Date(d.day+"T12:00:00Z").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"})+": "+line(d))];
+}
+function showBeUse(st){
+  const el = $("beUse"), list = st && st.brickeconomyUse;
+  el.hidden = !Array.isArray(list); if(el.hidden) return;
+  el.replaceChildren(...beUseText(list).map(t=>{ const p = document.createElement("div"); p.textContent = t; return p; }));
+}
 function connSummary(st){
+  showBeUse(st);
   if(!auth.session){ $("connSummary").textContent = "Signed out."; return; }
   if(!st){ $("connSummary").textContent = `Signed in as ${auth.email}.`; return; }
   const on = ["bricklink","brickset","brickeconomy","brickowl","rebrickable"].filter(k=>st[k]==="ready");

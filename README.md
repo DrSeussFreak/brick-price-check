@@ -77,7 +77,7 @@ In the app, under **Owned sets**:
 - **Preview sync** shows exactly what would change on Rebrickable: sets to add, quantities to change, and sets that are on Rebrickable but not in Brickset.
 - **Push changes to Rebrickable** applies them, about one set per second. Sets missing from Brickset are only removed if you tick the box.
 - **BrickLink** has no API for personal collections or wanted lists. Its Store API inventory would list items for sale, so it is never touched. Copy the wanted-list XML and upload it at Want > Upload instead.
-- **BrickEconomy** allows 100 requests a day. The last good price of each item is kept; if the limit is reached, that price is used and its date is shown.
+- **BrickEconomy** allows 100 requests a day. The last good price of each item is kept; if the limit is reached, that price is used and its date is shown. "Live data connection" shows how many requests BrickCheckarr sent each day and why any were refused.
 - **BrickEconomy** has no confirmed collection API. Copy the collection CSV for its import, if your plan has one.
 - Rebrickable minifigs are read-only there; Rebrickable works them out from your sets.
 
