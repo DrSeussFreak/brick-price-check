@@ -835,6 +835,9 @@ function apiCall(params){
 // The "What's new" card in the Android and Mac apps, shown once after an update. For every published change, add an entry at the top:
 // next id, the date, and what changed in plain words, most useful first. Someone who missed several sees them all.
 const UPDATES = [
+  {id:7, date:"2026-12-24", items:[
+    "Price all with live data now prices sets LEGO still sells at retail, the same as a lookup",
+  ]},
   {id:6, date:"2026-12-24", items:[
     "The example set is now Betrayal at Cloud City (75222)",
   ]},
@@ -1030,7 +1033,7 @@ function valuesFromLookup(r){
     name: r.name || "", rrp: r.rrp, stillSold: r.type==="set" && lego.status==="ok" ? !!lego.stillSold : null,
     p: {bl6: n.avg6, be: be.newValue, bo: bo.newValue, lg: lego.stillSold ? lego.retail : null},
     u: {bl6: u.avg6, be: be.usedValue, bo: bo.usedValue}, bl3: n.avg3,
-    engine: {itemType: r.type, rrp: r.rrp, "new": {bricklink6:n.avg6, bricklink3:n.avg3, brickeconomy:be.newValue, brickowl:bo.newValue}, used:{bricklink6:u.avg6, brickeconomy:be.usedValue, brickowl:bo.usedValue}}
+    engine: {itemType: r.type, rrp: r.rrp, stillAtRetail: r.type==="set" && lego.status==="ok" && !!lego.stillSold, "new": {bricklink6:n.avg6, bricklink3:n.avg3, brickeconomy:be.newValue, brickowl:bo.newValue}, used:{bricklink6:u.avg6, brickeconomy:be.usedValue, brickowl:bo.usedValue}}
   };
 }
 function srcPills(r){
@@ -1166,7 +1169,9 @@ $("priceAllBtn").addEventListener("click", async ()=>{
     try{
       const r = await apiCall({lookup:o.set, type:o.type||"auto", color:o.color && o.color.id});
       if(!r.found) throw new Error("not found");
+      const shown = [blInfo, beProblem, beSavedOn];   // these describe the item on screen, not this one
       const v = valuesFromLookup(r), R = BrickPricing.priceSet(v.engine);
+      [blInfo, beProblem, beSavedOn] = shown;
       o.name = o.name || r.name; o.type = r.type; o.newPx = R.setPrice; o.usedPx = R.usedPrice; o.priced = new Date().toISOString();
       if(r.color) o.color = r.color;
       done++;
