@@ -324,16 +324,13 @@ td input{width:110px;padding:7px 8px}
 
       <section class="panel" id="extraPanel">
         <div class="panel-head">
-          <h2>Other sites to check</h2>
-          <p class="hint">Not part of the price. A lookup fills these in: LEGO.com retail (from Brickset; it also ticks "LEGO still sells this set"), eBay's median asking price and Best Buy's current price. eBay and Best Buy appear once their keys are set in the Pricing API. Their average shows below, with a warning if the shelf price is far off.</p>
+          <h2>Other site to check</h2>
+          <p class="hint">Not part of the price. A lookup fills in the LEGO.com retail price (from Brickset) while LEGO still sells the set, and ticks "LEGO still sells this set".</p>
         </div>
         <div class="tbl pricetbl"><table>
           <thead><tr><th>Site</th><th>Shows</th><th>New $</th><th>Used $</th></tr></thead>
           <tbody id="extraRows"></tbody>
         </table></div>
-        <div class="statrow">
-          <div class="stat"><span>Other sites average</span><b class="num" id="extraAvg">–</b><span id="extraMeta"></span></div>
-        </div>
       </section>
     </div>
 
@@ -499,8 +496,6 @@ const CORE = [
 ];
 const EXTRA = [
   {id:"lg", name:"LEGO.com", note:"Retail, if still sold", kind:"Retail", key:"brickset", url:s=>`https://www.lego.com/en-us/search?q=${s.num}`},
-  {id:"ebl", name:"eBay", note:"Active listings, median", kind:"Asking", key:"ebay", url:s=>`https://www.ebay.com/sch/i.html?_nkw=${s.q}`},
-  {id:"bby", name:"Best Buy", note:"Current price", kind:"Retail", key:"bestbuy", url:s=>`https://www.bestbuy.com/site/searchpage.jsp?st=${s.q}`},
 ];
 // Example: 42127 row from the user's Pricing tab
 const EXAMPLE = {bl6:113.04, be:140.00, bo:133.02};
@@ -648,15 +643,13 @@ function calc(){
   // Other sites check
   const extra = EXTRA.map(x=>parse($("p_"+x.id).value)).filter(v=>v!=null);
   const xavg = extra.length ? round2(mean(extra)) : null;
-  $("extraAvg").textContent = money(xavg);
-  $("extraMeta").textContent = extra.length ? `${extra.length} site${extra.length>1?"s":""}` : "Optional";
   const notes = [];
   if(!floor && normal!=null) notes.push("Retail (Brickset RRP) is blank, so there's no floor protecting this price. Enter retail to make sure it never goes below it.");
   if(R.belowRetail) notes.push(`Below retail (${money(floor)}) because of the ${pct}% condition discount.`);
   if(R.wideSpread) notes.push(`Sources spread widely (${px(R.sourceRange[0])}–${px(R.sourceRange[1])}).`);
   if(xavg!=null && normal!=null){
     const diff = (normal/xavg-1)*100;
-    if(Math.abs(diff) >= 15) notes.push(`Normal shelf price is ${Math.abs(Math.round(diff))}% ${diff>0?"above":"below"} the other sites' average of ${money(xavg)}.`);
+    if(Math.abs(diff) >= 15) notes.push(`Normal shelf price is ${Math.abs(Math.round(diff))}% ${diff>0?"above":"below"} LEGO.com's ${money(xavg)}.`);
   }
   $("checkNote").hidden = !notes.length; $("checkNote").textContent = notes.join(" ");
 
@@ -717,6 +710,7 @@ function snapshot(){
   return snap;
 }
 function restore(snap){
+  blInfo = null; beProblem = false; beSavedOn = "";      // notes about the previous lookup
   FORM_IDS.forEach(id=>{ if(snap.f[id]!=null) $(id).value = snap.f[id]; });
   $("atRetail").checked = !!snap.atRetail; $("cond").value = snap.cond || "0";
   buildRows(null);
@@ -840,6 +834,9 @@ function apiCall(params){
 // The "What's new" card in the Android and Mac apps, shown once after an update. For every published change, add an entry at the top:
 // next id, the date, and what changed in plain words, most useful first. Someone who missed several sees them all.
 const UPDATES = [
+  {id:5, date:"2026-12-24", items:[
+    "Other site to check now covers LEGO.com only",
+  ]},
   {id:4, date:"2026-12-24", items:[
     "BrickCheckarr checks for a new version whenever you come back to it, and keeps what you had looked up",
   ]},
@@ -981,7 +978,7 @@ $("testConn").addEventListener("click", ()=>{
   store.set("bpc.apiUrl", api.url);
   $("connMsg").textContent = "Testing…";
   apiCall({status:1}).then(st=>{
-    const parts = ["rebrickable","brickset","bricklink","brickeconomy","brickowl","ebay","bestbuy"].map(k=>`${k}: ${st[k]}`);
+    const parts = ["rebrickable","brickset","bricklink","brickeconomy","brickowl"].map(k=>`${k}: ${st[k]}`);
     $("connMsg").textContent = "Connected. " + parts.join(" · "); connSummary(st); applyKeys(st);
   }).catch(err=>{ $("connMsg").textContent = connError(err); });
 });
@@ -1023,12 +1020,12 @@ function valuesFromLookup(r){
   const bl = (r.prices && r.prices.bricklink) || {}, be = (r.prices && r.prices.brickeconomy) || {}, bo = (r.prices && r.prices.brickowl) || {};
   beProblem = /^(error|rate limited)/.test(String(be.status||"")); beSavedOn = savedOn(be);
   const n = bl.new || {}, u = bl.used || {};
-  const lego = (r.prices && r.prices.lego) || {}, eb = (r.prices && r.prices.ebay) || {}, bby = (r.prices && r.prices.bestbuy) || {};
+  const lego = (r.prices && r.prices.lego) || {};
   blInfo = bl.status === "ok" || n.status === "ok" ? n : null;
   return {
     name: r.name || "", rrp: r.rrp, stillSold: r.type==="set" && lego.status==="ok" ? !!lego.stillSold : null,
-    p: {bl6: n.avg6, be: be.newValue, bo: bo.newValue, lg: lego.stillSold ? lego.retail : null, ebl: eb.newValue, bby: bby.newValue},
-    u: {bl6: u.avg6, be: be.usedValue, bo: bo.usedValue, ebl: eb.usedValue}, bl3: n.avg3,
+    p: {bl6: n.avg6, be: be.newValue, bo: bo.newValue, lg: lego.stillSold ? lego.retail : null},
+    u: {bl6: u.avg6, be: be.usedValue, bo: bo.usedValue}, bl3: n.avg3,
     engine: {itemType: r.type, rrp: r.rrp, "new": {bricklink6:n.avg6, bricklink3:n.avg3, brickeconomy:be.newValue, brickowl:bo.newValue}, used:{bricklink6:u.avg6, brickeconomy:be.usedValue, brickowl:bo.usedValue}}
   };
 }
@@ -1039,7 +1036,7 @@ function srcPills(r){
   if(r.type==="set") add("Brickset", savedOn(st.brickset) ? `saved ${savedOn(st.brickset)}` : st.brickset && st.brickset.status);
   add("BrickLink", st.bricklink && st.bricklink.status);
   if(r.type==="set"||r.type==="minifig"){ add("BrickEconomy", savedOn(st.brickeconomy) ? `saved ${savedOn(st.brickeconomy)}` : st.brickeconomy && st.brickeconomy.status); add("Brick Owl", st.brickowl && st.brickowl.status); }
-  if(r.type==="set"){ if(st.ebay && st.ebay.status!=="no key") add("eBay", st.ebay.status); if(st.bestbuy && st.bestbuy.status!=="no key") add("Best Buy", st.bestbuy.status); if(st.lego && st.lego.status==="ok") pills.push(`<span class="src ok">LEGO.com: ${st.lego.stillSold?"still sold":"no longer sold"}</span>`); }
+  if(r.type==="set"){ if(st.lego && st.lego.status==="ok") pills.push(`<span class="src ok">LEGO.com: ${st.lego.stillSold?"still sold":"no longer sold"}</span>`); }
   return pills.join("");
 }
 
@@ -1294,8 +1291,9 @@ function restoreView(){
   if(!v) return;
   try{
     if(v.detected) $("itemType").dataset.detected = v.detected;
-    $("partColor").innerHTML = v.colors; blInfo = v.bl; beProblem = v.beProblem; beSavedOn = v.beSavedOn;
+    $("partColor").innerHTML = v.colors;
     restore(v.snap);
+    blInfo = v.bl; beProblem = v.beProblem; beSavedOn = v.beSavedOn;
     VIEW_FIELDS.forEach(id=>$(id).value=v.field[id]); VIEW_TEXT.forEach(id=>$(id).textContent=v.text[id]);
     $("srcStatus").innerHTML = v.src; $("itemImg").style.backgroundImage = v.img; $("colorWrap").hidden = v.colorHidden;
     refreshLinks(); calc(); scrollTo(0, v.y);

@@ -398,8 +398,6 @@ function applyBrickCheckerTheme() {
  *                              bricklink.com > My BrickLink > API (needs a BrickLink account; register IP 0.0.0.0
  *                              for the token so Google's servers can use it)
  *   BRICKECONOMY_API_KEY       BrickEconomy Premium > API
- *   EBAY_CLIENT_ID, EBAY_CLIENT_SECRET   free eBay developer Production keyset (active listings)
- *   BESTBUY_API_KEY            free: developer.bestbuy.com (Best Buy's current price)
  *   GOOGLE_CLIENT_ID, ALLOWED_EMAILS   Sign in with Google (see README); or API_TOKEN before that
  * Any source without a key is skipped and reported as "no key".
  *
@@ -423,8 +421,6 @@ function sourceStatus_() {
     bricklink: hasBrickLink_() ? "ready" : "no key",
     brickeconomy: prop_("BRICKECONOMY_API_KEY") ? "ready" : "no key",
     brickowl: prop_("BRICKOWL_API_KEY") ? "ready" : "no key",
-    ebay: hasEbay_() ? "ready" : "no key",
-    bestbuy: prop_("BESTBUY_API_KEY") ? "ready" : "no key",
     signIn: prop_("GOOGLE_CLIENT_ID") ? "google" : "token"
   };
 }
@@ -513,79 +509,6 @@ function legoStillSold_(s) {
   var us = (s.LEGOCom && s.LEGOCom.US) || {};
   var last = us.dateLastAvailable ? Date.parse(us.dateLastAvailable) : null;
   return /retail|exclusive/i.test(String(s.availability || "")) && !!num_(us.retailPrice) && !(last && last < Date.now());
-}
-
-/* ---------- eBay (Browse API, active US listings) ----------
- * Script properties EBAY_CLIENT_ID and EBAY_CLIENT_SECRET (a free eBay developer "Production" keyset).
- * eBay's API gives current listings only; sold prices need eBay's restricted Marketplace Insights API.
- */
-function hasEbay_() { return !!(prop_("EBAY_CLIENT_ID") && prop_("EBAY_CLIENT_SECRET")); }
-function ebayToken_() {
-  var c = CacheService.getScriptCache(), hit = c.get("ebay:token");
-  if (hit) return hit;
-  var r = UrlFetchApp.fetch("https://api.ebay.com/identity/v1/oauth2/token", {
-    method: "post", muteHttpExceptions: true,
-    headers: { Authorization: "Basic " + Utilities.base64Encode(prop_("EBAY_CLIENT_ID") + ":" + prop_("EBAY_CLIENT_SECRET")) },
-    payload: { grant_type: "client_credentials", scope: "https://api.ebay.com/oauth/api_scope" }
-  });
-  var j = null; try { j = JSON.parse(r.getContentText()); } catch (e) { /* not JSON */ }
-  if (!j || !j.access_token) return null;
-  c.put("ebay:token", j.access_token, Math.max(60, Math.min(21600, (j.expires_in || 7200) - 300)));
-  return j.access_token;
-}
-function median_(a) {
-  if (!a.length) return null;
-  a = a.slice().sort(function (x, y) { return x - y; });
-  var m = Math.floor(a.length / 2);
-  return Math.round((a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2) * 100) / 100;
-}
-// Median asking price of US fixed-price listings whose title has the set number, new and used separately
-function ebay_(setNum) {
-  if (!hasEbay_()) return { status: "no key" };
-  return cached_("eb:" + String(setNum).toLowerCase(), function () {
-    var token = ebayToken_();
-    if (!token) return { status: "error: eBay sign-in failed; check EBAY_CLIENT_ID and EBAY_CLIENT_SECRET" };
-    var base = String(setNum).replace(/-\d+$/, "");
-    var url = "https://api.ebay.com/buy/browse/v1/item_summary/search?q=" + encodeURIComponent("LEGO " + base) +
-      "&category_ids=19006&limit=100&filter=" + encodeURIComponent("buyingOptions:{FIXED_PRICE},itemLocationCountry:US,priceCurrency:USD");
-    var r = fetchJson_(url, { headers: { Authorization: "Bearer " + token, "X-EBAY-C-MARKETPLACE-ID": "EBAY_US" } });
-    if (!r.json) return { status: "error " + r.code };
-    if (r.json.errors && r.json.errors.length) return { status: "error " + (r.json.errors[0].message || r.code) };
-    var numRe = new RegExp("(^|\\D)" + base + "(\\D|$)");
-    var junk = /\b(instructions?|manual|box only|empty box|stickers?|sticker sheet|minifig(ure)?s? only|parts? only|custom|moc|compatible|led|light kit|display case|lot of|bundle|no minifig)/i;
-    var nw = [], used = [];
-    (r.json.itemSummaries || []).forEach(function (it) {
-      var t = String(it.title || ""), price = it.price && parseFloat(it.price.value);
-      if (!isFinite(price) || price <= 0 || !numRe.test(t) || junk.test(t)) return;
-      (String(it.conditionId) === "1000" || /^new$/i.test(it.condition || "") ? nw : used).push(price);
-    });
-    return { status: "ok", newValue: median_(nw), newCount: nw.length, usedValue: median_(used), usedCount: used.length };
-  }, function (v) { return v.status === "ok"; });
-}
-
-/* ---------- Best Buy (Products API, script property BESTBUY_API_KEY) ----------
- * Best Buy's current price for the set, new only. Matches LEGO products whose name or model has the set number.
- */
-function bestbuy_(setNum) {
-  var key = prop_("BESTBUY_API_KEY");
-  if (!key) return { status: "no key" };
-  var base = String(setNum).replace(/-\d+$/, "");
-  return cached_("bby:" + base.toLowerCase(), function () {
-    var url = "https://api.bestbuy.com/v1/products(manufacturer=lego&search=" + encodeURIComponent(base) + ")?format=json&pageSize=20" +
-      "&show=sku,name,modelNumber,salePrice,regularPrice,onlineAvailability,url&apiKey=" + encodeURIComponent(key);
-    var r = fetchJson_(url);
-    if (r.code === 403 || r.code === 429) return { status: "rate limited" };
-    if (!r.json) return { status: "error " + r.code };
-    if (r.json.error) return { status: "error " + (r.json.error.message || r.code) };
-    var numRe = new RegExp("(^|\\D)" + base + "(\\D|$)");
-    var hits = (r.json.products || []).filter(function (p) {
-      return numRe.test(String(p.modelNumber || "")) || numRe.test(String(p.name || ""));
-    });
-    if (!hits.length) return { status: "not found" };
-    hits.sort(function (a, b) { return (b.onlineAvailability ? 1 : 0) - (a.onlineAvailability ? 1 : 0) || a.salePrice - b.salePrice; });
-    var p = hits[0];
-    return { status: "ok", newValue: num_(p.salePrice), regular: num_(p.regularPrice), inStock: !!p.onlineAvailability, url: p.url || "" };
-  }, function (v) { return v.status === "ok" || v.status === "not found"; });
 }
 
 /* ---------- BrickLink (OAuth 1.0, HMAC-SHA1) ---------- */
@@ -799,8 +722,6 @@ function lookupSet_(q) {
   var be = brickeconomy_("set", full);
   var blN = blSold_("SET", full, "N"), blU = blSold_("SET", full, "U");
   var bo = brickowl_("set", full);
-  var eb = ebay_(full);
-  var bby = bestbuy_(full);
   var d = rb.data || {};
   var found = rb.status === "ok" || bs.status === "ok" || blI.status === "ok" || be.status === "ok";
   return {
@@ -815,9 +736,7 @@ function lookupSet_(q) {
       brickeconomy: be,
       brickowl: bo,
       brickset: { status: bs.status, rrp: bs.rrp || null, saved: !!bs.saved, asOf: bs.asOf || null },
-      lego: { status: bs.status, retail: bs.rrp || null, stillSold: !!bs.stillSold, availability: bs.availability || "" },
-      ebay: eb,
-      bestbuy: bby
+      lego: { status: bs.status, retail: bs.rrp || null, stillSold: !!bs.stillSold, availability: bs.availability || "" }
     },
     rebrickable: { status: rb.status }
   };
