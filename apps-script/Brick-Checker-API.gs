@@ -686,14 +686,39 @@ function beSaved_(o, old, why) {
   if (old) { r.saved = true; r.reason = why; }
   return r;
 }
+// Requests this script sends to BrickEconomy, per day (UTC, like its limit), newest first, kept 14 days in user properties.
+// Other apps on the same key (BrickVault) aren't in it: if the limit is reached while n is low, they used it.
+function beUse_() {
+  try { var a = JSON.parse(PropertiesService.getUserProperties().getProperty("be:use") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function beCount_(kind, why) {
+  var lock = null;
+  try {
+    lock = LockService.getScriptLock();
+    if (!lock.tryLock(2000)) lock = null;       // count anyway: a rare lost count beats a failed lookup
+    var now = new Date().toISOString(), a = beUse_();
+    if (!a[0] || a[0].day !== now.slice(0, 10)) a.unshift({ day: now.slice(0, 10), n: 0, ok: 0, unknown: 0, refused: 0 });
+    var d = a[0];
+    d.n++; d[kind]++;
+    if (kind === "refused") { d.why = why; d.at = now; if (!d.first) { d.first = now; d.before = d.n - 1; } }
+    PropertiesService.getUserProperties().setProperty("be:use", JSON.stringify(a.slice(0, 14)));
+  } catch (e) { console.warn("BrickEconomy count not saved: " + e.message); }
+  finally { if (lock) try { lock.releaseLock(); } catch (e) { /* fine */ } }
+}
+function beWhy_(r) {
+  var t = String(r.text || "");
+  if (r.code === 429) return /QuotaExceeded/i.test(t) ? "daily limit reached" : /TooManyRequests/i.test(t) ? "too many requests in a minute" : "limit reached (HTTP 429)";
+  return "HTTP " + r.code;
+}
 function beFetch_(kind, no, key) {
   var r;
   try {
     r = fetchJson_("https://www.brickeconomy.com/api/v1/" + kind + "/" + encodeURIComponent(no) + "?currency=USD",
       { headers: { "x-apikey": key, Accept: "application/json" } });
-  } catch (e) { console.warn("BrickEconomy couldn't be reached"); return { status: "error connecting" }; }
+  } catch (e) { console.warn("BrickEconomy couldn't be reached"); beCount_("refused", "couldn't connect"); return { status: "error connecting" }; }
   // Apps Script > Executions shows this, e.g. QuotaExceededError (daily) or TooManyRequestsError (per minute)
   if (r.code !== 200 && r.code !== 404) console.warn("BrickEconomy HTTP " + r.code + ": " + String(r.text).slice(0, 300));
+  beCount_(r.code === 200 ? "ok" : r.code === 404 ? "unknown" : "refused", beWhy_(r));
   if (r.code === 404) return { status: "not found" };
   // A per-minute limit clears in a minute; the daily one is checked again each hour
   if (r.code === 429) { CacheService.getScriptCache().put("be:limited", "1", /TooManyRequests/i.test(r.text) ? 60 : 3600); return { status: "rate limited; try later" }; }
@@ -877,7 +902,7 @@ function owlCheck_(no) {
 
 /* Route lookups through doGet. doGet has already checked the sign-in (authorize_) before calling this. */
 function lookupRoute_(q) {
-  if (q.status) return sourceStatus_();
+  if (q.status) { var st = sourceStatus_(); st.brickeconomyUse = beUse_(); return st; }
   if (q.owl) return owlCheck_(q.owl);
   if (q.colors) return blColors_();
   if (q.lookup) return lookup_(q.lookup, q.type, q.color, q.debug);
