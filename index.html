@@ -241,7 +241,7 @@ td input{width:110px;padding:7px 8px}
     </div>
     <div style="display:grid;gap:8px;justify-items:end">
       <div class="acct" id="acct" hidden><span>Signed in as <b id="whoami"></b></span><button type="button" id="signOut">Sign out</button></div>
-      <div class="badges"><button type="button" id="newsBtn" hidden>What's new</button><span class="example" id="exampleBadge">Example: 42127</span></div>
+      <div class="badges"><button type="button" id="newsBtn" hidden>What's new</button><span class="example" id="exampleBadge">Example: 75222</span></div>
     </div>
   </header>
 
@@ -255,9 +255,9 @@ td input{width:110px;padding:7px 8px}
         <option value="element">LEGO element ID</option>
       </select>
     </label>
-    <label>Number<input id="setNum" class="num" placeholder="75192, sw0002, 4211398" value="42127"></label>
-    <label>Name<input id="setName" placeholder="Fills in from lookup" value="The Batman - Batmobile"></label>
-    <label>Retail (Brickset RRP)<input id="rrp" class="num" inputmode="decimal" placeholder="$" value="99.99"></label>
+    <label>Number<input id="setNum" class="num" placeholder="75192, sw0002, 4211398" value="75222"></label>
+    <label>Name<input id="setName" placeholder="Fills in from lookup" value="Betrayal at Cloud City"></label>
+    <label>Retail (Brickset RRP)<input id="rrp" class="num" inputmode="decimal" placeholder="$" value="349.99"></label>
     <label>Initial cost (each)<input id="cost" class="num" inputmode="decimal" placeholder="$ optional" value=""></label>
     <label id="colorWrap" hidden>Color (BrickLink)
       <select id="partColor"><option value="">Pick a color</option></select>
@@ -272,7 +272,7 @@ td input{width:110px;padding:7px 8px}
     <div class="thumb" id="itemImg" aria-hidden="true"></div>
     <div class="itemtext">
       <div class="eyebrow" id="itemKind">Set</div>
-      <b id="itemName">The Batman - Batmobile</b>
+      <b id="itemName">Betrayal at Cloud City</b>
       <span class="hint" id="itemMeta">Example</span>
       <div class="srcs" id="srcStatus"></div>
     </div>
@@ -497,8 +497,8 @@ const CORE = [
 const EXTRA = [
   {id:"lg", name:"LEGO.com", note:"Retail, if still sold", kind:"Retail", key:"brickset", url:s=>`https://www.lego.com/en-us/search?q=${s.num}`},
 ];
-// Example: 42127 row from the user's Pricing tab
-const EXAMPLE = {bl6:113.04, be:140.00, bo:133.02};
+// Example: 75222, from a live lookup on 2026-12-24 (BrickEconomy had no figure that day)
+const EXAMPLE = {bl3:1369.24, bl6:1325.22, bo:1448.33};
 
 const $ = id => document.getElementById(id);
 const parse = v => { const n = parseFloat(String(v).replace(/[$,\s]/g,"")); return isFinite(n) && n>0 ? n : null; };
@@ -539,7 +539,8 @@ function row(site, val, kindHtml){
 function buildRows(prefill){
   $("coreRows").innerHTML = ""; $("extraRows").innerHTML = "";
   CORE.forEach(s=>$("coreRows").appendChild(row(s, prefill && prefill[s.id], `<span class="kind in">In average</span>`)));
-  if(prefill) ["rrp", ...CORE.map(s=>"p_"+s.id)].forEach(id=>{ $(id).dataset.auto = "1"; });   // sample figures, not typed in
+  if(prefill) $("bl3").value = prefill.bl3 ?? "";
+  if(prefill) ["rrp", "bl3", ...CORE.map(s=>"p_"+s.id)].forEach(id=>{ $(id).dataset.auto = "1"; });   // sample figures, not typed in
   EXTRA.forEach(s=>$("extraRows").appendChild(row(s, null, `<span class="kind">${s.kind}</span>`)));
   refreshLinks(); applyKeys();
 }
@@ -834,6 +835,9 @@ function apiCall(params){
 // The "What's new" card in the Android and Mac apps, shown once after an update. For every published change, add an entry at the top:
 // next id, the date, and what changed in plain words, most useful first. Someone who missed several sees them all.
 const UPDATES = [
+  {id:6, date:"2026-12-24", items:[
+    "The example set is now Betrayal at Cloud City (75222)",
+  ]},
   {id:5, date:"2026-12-24", items:[
     "Other site to check now covers LEGO.com only",
   ]},
