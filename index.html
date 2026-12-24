@@ -463,6 +463,11 @@ td input{width:110px;padding:7px 8px}
       <input type="file" id="importFile" accept=".csv,.xml,.txt,text/csv,text/xml" style="width:auto;flex:1 1 220px">
       <button type="button" id="priceAllBtn">Price all with live data</button>
     </div>
+    <div class="importrow" style="margin-bottom:12px">
+      <label for="batchMax" class="hint" style="display:inline">BrickEconomy requests Price all may use a day:</label>
+      <input type="number" id="batchMax" class="num" min="1" step="1" style="width:90px">
+      <span class="hint" id="batchNote"></span>
+    </div>
     <div class="ownsum" id="ownSum"></div>
     <div class="ownfind" id="ownFind" hidden>
       <input type="search" id="ownSearch" placeholder="Filter by set number or name" aria-label="Filter owned sets">
@@ -742,7 +747,7 @@ function renderOwned(){
       <td><div class="acts"><button type="button" data-i="${i}" data-a="load">Reprice</button><button type="button" data-i="${i}" data-a="del" aria-label="Remove ${esc(o.set)}">Remove</button></div></td>`;
     tb.appendChild(tr);
   });
-  $("ownEmpty").hidden = owned.length > 0;
+  $("ownEmpty").hidden = owned.length > 0; batchNote();
   $("ownBox").hidden = $("ownFind").hidden = owned.length === 0;
   filterOwned();
   const count = owned.reduce((a,o)=>a+(o.qty||1),0);
@@ -835,6 +840,10 @@ function apiCall(params){
 // The "What's new" card in the Android and Mac apps, shown once after an update. For every published change, add an entry at the top:
 // next id, the date, and what changed in plain words, most useful first. Someone who missed several sees them all.
 const UPDATES = [
+  {id:8, date:"2026-12-24", items:[
+    "Price all works through a long list in daily batches: it stops at the daily limits and carries on where it left off",
+    "Price all has a Stop button, and you can set how many BrickEconomy requests it may use a day",
+  ]},
   {id:7, date:"2026-12-24", items:[
     "Price all with live data now prices sets LEGO still sells at retail, the same as a lookup",
   ]},
@@ -1158,29 +1167,92 @@ $("importFile").addEventListener("change", e=>{
   };
   rd.readAsText(f);
 });
-let pricingAll = false;
+// BrickEconomy and Brickset allow a limited number of requests a day, so a long list is priced in daily batches. The lines not
+// priced yet go first, then the ones priced longest ago; each result is saved at once, so stopping or closing the page loses nothing.
+let pricingAll = false, stopPricing = false;
+const BATCH_KEY = "bpc.batchMax", BATCH_DEFAULT = 80;      // leaves 20 of BrickEconomy's 100 for single lookups and BrickVault
+const batchMax = ()=> Math.max(1, parseInt($("batchMax").value) || BATCH_DEFAULT);
+$("batchMax").value = store.get(BATCH_KEY) || BATCH_DEFAULT;
+$("batchMax").addEventListener("change", ()=>{ $("batchMax").value = batchMax(); store.set(BATCH_KEY, batchMax()); batchNote(); });
+const usesBe = o => o.type!=="part" && o.type!=="element";
+const plural = (n,w)=> `${n.toLocaleString("en-US")} ${w}${n===1?"":"s"}`;
+// Lines for the same item (new and used copies) share one lookup
+function priceQueue(){
+  const m = new Map();
+  owned.forEach(o=>{
+    const k = [o.set, o.type||"auto", o.color && o.color.id || ""].join("|"), last = [o.priced||"", o.tried||""].sort()[1];
+    const q = m.get(k); if(!q) m.set(k, {lines:[o], last}); else { q.lines.push(o); if(last<q.last) q.last = last; }
+  });
+  return [...m.values()].sort((a,b)=> a.last<b.last ? -1 : a.last>b.last ? 1 : 0);
+}
+function batchNote(){
+  const lines = owned.filter(o=>!o.priced).length, q = priceQueue().filter(x=>x.lines.some(o=>!o.priced)), be = q.filter(x=>usesBe(x.lines[0])).length;
+  const days = Math.ceil(be/batchMax());
+  $("batchNote").textContent = !owned.length ? "" : !lines ? "Every line has been priced. Price all starts with the oldest prices." :
+    `${plural(lines,"line")} not priced yet.` + (days>1 ? ` About ${plural(days,"day")} at ${batchMax()} a day.` : "");
+}
+const pause = async ms => { const end = Date.now()+ms; while(!stopPricing && Date.now()<end) await new Promise(r=>setTimeout(r, Math.min(300, ms))); };
+const beToday = st => ((st && st.brickeconomyUse) || []).find(d=>d.day===new Date().toISOString().slice(0,10)) || {n:0};
+const beReset = ()=> new Date(Math.ceil((Date.now()+1)/864e5)*864e5).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
 $("priceAllBtn").addEventListener("click", async ()=>{
+  if(pricingAll){ stopPricing = true; $("priceAllBtn").disabled = true; $("ownMsg").textContent = "Stopping after this one…"; return; }
   if(!api.url){ $("ownMsg").textContent = "Connect live data first (Live data connection, above)."; $("connPanel").open = true; return; }
-  if(pricingAll || !owned.length) return;
-  pricingAll = true; $("priceAllBtn").disabled = true;
-  let done = 0, failed = 0;
-  for(const o of owned){
-    $("ownMsg").textContent = `Pricing ${done+failed+1} of ${owned.length}: ${o.set}…`;
-    try{
-      const r = await apiCall({lookup:o.set, type:o.type||"auto", color:o.color && o.color.id});
-      if(!r.found) throw new Error("not found");
-      const shown = [blInfo, beProblem, beSavedOn];   // these describe the item on screen, not this one
-      const v = valuesFromLookup(r), R = BrickPricing.priceSet(v.engine);
-      [blInfo, beProblem, beSavedOn] = shown;
-      o.name = o.name || r.name; o.type = r.type; o.newPx = R.setPrice; o.usedPx = R.usedPrice; o.priced = new Date().toISOString();
-      if(r.color) o.color = r.color;
-      done++;
-    }catch(err){ failed++; }
-    saveOwned(); renderOwned();
-    await new Promise(res=>setTimeout(res, 1100));     // stay under Rebrickable's 1 request/second
-  }
-  $("ownMsg").textContent = `Priced ${done} of ${owned.length}` + (failed ? `; ${failed} couldn't be found or priced.` : ".");
-  pricingAll = false; $("priceAllBtn").disabled = false;
+  if(!owned.length) return;
+  pricingAll = true; stopPricing = false; $("priceAllBtn").textContent = "Stop pricing";
+  let done = 0, failed = 0, streak = 0, since = 0, end = "", awake = null;
+  try{ awake = await navigator.wakeLock.request("screen"); }catch(e){}      // a phone that goes to sleep pauses the batch
+  try{
+    let used = beToday(await apiCall({status:1})).n;
+    const full = ()=> `Today's ${batchMax()} BrickEconomy requests are used. Choose Price all again after ${beReset()} to carry on`;
+    for(const {lines, last} of priceQueue()){
+      if(stopPricing){ end = "Stopped"; break; }
+      const o = lines[0];
+      if(usesBe(o) && !end && used>=batchMax()) end = full();
+      // Parts don't use the limited sites, so they still go on, unless they were done in the last day
+      if(end && (usesBe(o) || last && Date.now()-Date.parse(last)<864e5)) continue;
+      $("ownMsg").textContent = `Pricing ${o.set}… ${plural(done,"line")} done, ${used} of today's ${batchMax()} BrickEconomy requests used.`;
+      const ask = ()=> apiCall({lookup:o.set, type:o.type||"auto", color:o.color && o.color.id});
+      const beLimited = b => /rate limited/.test(String(b.status||"")) || !!b.saved && /rate limited/.test(String(b.reason||""));
+      let error = "";
+      try{
+        let r = await ask(), p = r.prices || {}, be = p.brickeconomy || {};
+        if(r.found && beLimited(be)){
+          const t = beToday(await apiCall({status:1}));
+          if(t.why==="too many requests in a minute" && Date.now()-Date.parse(t.at)<12e4){
+            $("ownMsg").textContent = "BrickEconomy asked for a short break. Carrying on in a minute…";
+            await pause(65e3); if(stopPricing){ end = "Stopped"; break; }
+            r = await ask(); p = r.prices || {}; be = p.brickeconomy || {};
+          }
+        }
+        if(!r.found){ const now = new Date().toISOString(); lines.forEach(x=>x.tried = now); failed += lines.length; streak = 0; if(usesBe(o)) used++; }
+        else if(beLimited(be)){ end = `BrickEconomy's daily limit is reached. Choose Price all again after ${beReset()} to carry on`; continue; }
+        else if(/limit/i.test(String((p.brickset||{}).status||""))){ end = "Brickset's request limit is reached, so retail prices are missing. Try Price all again later"; continue; }
+        else{
+          const bad = ["bricklink","brickeconomy",...(r.type==="set" ? ["brickset"] : [])].find(k=>/^error/.test(String((p[k]||{}).status||"")));
+          if(bad) throw new Error(bad);
+          if(usesBe(o) && be.status && !be.asOf && !/^(no key|needs)/.test(be.status)) used++;
+          const shown = [blInfo, beProblem, beSavedOn];   // these describe the item on screen, not this one
+          const v = valuesFromLookup(r), R = BrickPricing.priceSet(v.engine), now = new Date().toISOString();
+          [blInfo, beProblem, beSavedOn] = shown;
+          lines.forEach(x=>{ x.name = x.name || r.name; x.type = r.type; x.newPx = R.setPrice; x.usedPx = R.usedPrice; x.priced = now; delete x.tried; if(r.color) x.color = r.color; });
+          done += lines.length; streak = 0;
+        }
+      }catch(err){
+        error = String(err && err.message || err); const now = new Date().toISOString(); lines.forEach(x=>x.tried = now); failed += lines.length;
+        if(!auth.session){ end = "You're signed out. Sign in and choose Price all again"; }
+        else if(++streak>=3) end = "The price sites aren't answering. Try Price all again later";
+      }
+      saveOwned();
+      if(++since>=10 && !$("ownRows").contains(document.activeElement)){ since = 0; const y = $("ownBox").scrollTop; renderOwned(); $("ownBox").scrollTop = y; }
+      if(error && end) break;
+      await pause(1100);     // stay under Rebrickable's 1 request/second
+    }
+  }catch(err){ end = connError(err).replace(/\.$/,""); }
+  try{ if(awake) await awake.release(); }catch(e){}
+  if(stopPricing) end = "Stopped";
+  const y = $("ownBox").scrollTop; renderOwned(); $("ownBox").scrollTop = y;
+  $("ownMsg").textContent = `Priced ${plural(done,"line")}` + (failed ? `; ${failed.toLocaleString("en-US")} couldn't be found or priced` : "") + "." + (end ? ` ${end}.` : "");
+  pricingAll = stopPricing = false; $("priceAllBtn").textContent = "Price all with live data"; $("priceAllBtn").disabled = false;
 });
 
 // ---------- Collection sync (Brickset master) ----------

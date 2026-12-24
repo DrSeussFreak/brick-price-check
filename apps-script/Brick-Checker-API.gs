@@ -475,7 +475,7 @@ function brickset_(setNum) {
   var v;
   try { v = bricksetFetch_(setNum, key); } catch (e) { console.warn("Brickset couldn't be reached"); v = { status: "error connecting" }; }
   if (v.status === "ok" && v.rrp) try {      // only a real retail price is kept
-    PropertiesService.getUserProperties().setProperty(id, JSON.stringify({ t: Date.now(), r: v.rrp, m: v.name, y: v.year, p: v.pieces, f: v.minifigs, h: v.theme, i: v.image, w: v.url, a: v.availability, s: v.stillSold, e: v.lastSold }));
+    keep_(id, JSON.stringify({ t: Date.now(), r: v.rrp, m: v.name, y: v.year, p: v.pieces, f: v.minifigs, h: v.theme, i: v.image, w: v.url, a: v.availability, s: v.stillSold, e: v.lastSold }));
   } catch (e) { console.warn("Brickset retail not saved: " + e.message); }   // storage full: the lookup still works
   return last && /^error/.test(v.status) ? bsSaved_(last, true, v.status) : v;
 }
@@ -617,11 +617,26 @@ function brickeconomy_(kind, no) {
   if (v.status === "ok") {
     // Only real figures are kept, so an empty answer can't replace a price
     if (v.newValue || v.usedValue) try {
-      PropertiesService.getUserProperties().setProperty(id, JSON.stringify({ t: Date.now(), n: v.newValue, u: v.usedValue, r: v.rrp, m: v.name, y: v.year }));
+      keep_(id, JSON.stringify({ t: Date.now(), n: v.newValue, u: v.usedValue, r: v.rrp, m: v.name, y: v.year }));
     } catch (e) { console.warn("BrickEconomy price not saved: " + e.message); }   // storage full: the lookup still works
     return v;
   }
   return last && /^(error|rate limited)/.test(v.status) ? beSaved_(last, true, v.status) : v;
+}
+// User properties hold 500 KB in all, about 1,500 saved prices. When they are full, the oldest half of the saved
+// prices ("beok:", "bsok:") makes room; everything else, such as the request count, stays.
+function keep_(id, text) {
+  var p = PropertiesService.getUserProperties();
+  try { p.setProperty(id, text); return; } catch (e) {
+    var all = p.getProperties(), keys = Object.keys(all);
+    if (keys.reduce(function (n, k) { return n + k.length + all[k].length; }, 0) < 400000) throw e;   // not full: another problem
+    var age = function (k) { try { return JSON.parse(all[k]).t || 0; } catch (x) { return 0; } };
+    var saved = keys.filter(function (k) { return /^(beok|bsok):/.test(k); }).map(function (k) { return [age(k), k]; })
+      .sort(function (a, b) { return a[0] - b[0]; });
+    saved.slice(0, Math.ceil(saved.length / 2)).forEach(function (x) { delete all[x[1]]; });
+    all[id] = text;
+    p.setProperties(all, true);
+  }
 }
 function beLast_(id) {
   try { var o = JSON.parse(PropertiesService.getUserProperties().getProperty(id) || "null"); return o && o.t ? o : null; } catch (e) { return null; }
@@ -646,7 +661,7 @@ function beCount_(kind, why) {
     var d = a[0];
     d.n++; d[kind]++;
     if (kind === "refused") { d.why = why; d.at = now; if (!d.first) { d.first = now; d.before = d.n - 1; } }
-    PropertiesService.getUserProperties().setProperty("be:use", JSON.stringify(a.slice(0, 14)));
+    keep_("be:use", JSON.stringify(a.slice(0, 14)));
   } catch (e) { console.warn("BrickEconomy count not saved: " + e.message); }
   finally { if (lock) try { lock.releaseLock(); } catch (e) { /* fine */ } }
 }

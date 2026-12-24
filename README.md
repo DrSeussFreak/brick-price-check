@@ -8,7 +8,7 @@ Look up any LEGO set, minifigure, part or element by number. Price it new and us
 
 - **Type a number and it fills in.** Name, picture, year, pieces, retail price and market prices come from BrickLink, Brickset, BrickEconomy and Rebrickable. Changing the number clears the old item's data.
 - **Sets, minifigs, parts and elements.** It detects the type from the number (`75192`, `sw0002`, `4211398`), or you can pick it. Part numbers like `3001` are also set numbers, so choose **Part** for those. Parts are priced per color.
-- **Owned list.** Add items as New or Used. Import lists exported from Brickset or Rebrickable (CSV), BrickLink (XML wanted list or inventory) or BrickEconomy (CSV), then price them all at once.
+- **Owned list.** Add items as New or Used. Import lists exported from Brickset or Rebrickable (CSV), BrickLink (XML wanted list or inventory) or BrickEconomy (CSV), then price them with live data. A long list is priced in daily batches (80 BrickEconomy requests a day unless you change it): it stops at the daily limits, carries on where it left off, and has a Stop button.
 
 ## How a set is priced
 
