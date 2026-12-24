@@ -79,6 +79,7 @@ In the app, under **Owned sets**:
 - **BrickLink** has no API for personal collections or wanted lists. Its Store API inventory would list items for sale, so it is never touched. Copy the wanted-list XML and upload it at Want > Upload instead.
 - **BrickEconomy** allows 100 requests a day. The last good price of each item is kept; if the limit is reached, that price is used and its date is shown. "Live data connection" shows how many requests BrickCheckarr sent each day and why any were refused.
 - **What's new card:** the Android and Mac apps show it once after each update. For every published change, add an entry at the top of `UPDATES` in `index.html`.
+- **New versions:** the apps check for a newer page when opened or returned to, load it, and put the form back. They wait while a sync, bulk pricing or lookup is running.
 - **BrickEconomy** has no confirmed collection API. Copy the collection CSV for its import, if your plan has one.
 - Rebrickable minifigs are read-only there; Rebrickable works them out from your sets.
 

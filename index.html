@@ -840,6 +840,9 @@ function apiCall(params){
 // The "What's new" card in the Android and Mac apps, shown once after an update. For every published change, add an entry at the top:
 // next id, the date, and what changed in plain words, most useful first. Someone who missed several sees them all.
 const UPDATES = [
+  {id:4, date:"2026-12-24", items:[
+    "BrickCheckarr checks for a new version whenever you come back to it, and keeps what you had looked up",
+  ]},
   {id:3, date:"2026-12-24", items:[
     "Each set's retail price is saved after a lookup, so prices still can't go below retail when Brickset is unavailable",
     "Parts show prices in cents instead of $0",
@@ -1273,6 +1276,52 @@ const savedRate = store.get("bpc.rate"); if(savedRate) $("rate").value = savedRa
 buildRows(EXAMPLE);
 calc();
 renderOwned();
+
+// ---------- New version check (Android and Mac apps) ----------
+// The apps keep the page open in the background, so it could stay old for days. On opening the app or coming back to it,
+// ask the site when the page last changed, and load the newer one. The form is put back afterwards.
+const VIEW_KEY = "bpc.view", TRIED_KEY = "bpc.triedVersion";
+const VIEW_TEXT = ["itemKind","itemName","itemMeta","lookupState"], VIEW_FIELDS = ["reason","ownQty","partColor"];
+function saveView(){
+  if(!$("exampleBadge").hidden) return;           // still the example: nothing to keep
+  const v = {snap:snapshot(), text:{}, field:{}, colors:$("partColor").innerHTML, colorHidden:$("colorWrap").hidden, src:$("srcStatus").innerHTML,
+    img:$("itemImg").style.backgroundImage, detected:$("itemType").dataset.detected||"", bl:blInfo, beProblem, beSavedOn, y:scrollY};
+  VIEW_TEXT.forEach(id=>v.text[id]=$(id).textContent); VIEW_FIELDS.forEach(id=>v.field[id]=$(id).value);
+  sessionStorage.setItem(VIEW_KEY, JSON.stringify(v));
+}
+function restoreView(){
+  let v = null; try{ v = JSON.parse(sessionStorage.getItem(VIEW_KEY)); sessionStorage.removeItem(VIEW_KEY); }catch(e){}
+  if(!v) return;
+  try{
+    if(v.detected) $("itemType").dataset.detected = v.detected;
+    $("partColor").innerHTML = v.colors; blInfo = v.bl; beProblem = v.beProblem; beSavedOn = v.beSavedOn;
+    restore(v.snap);
+    VIEW_FIELDS.forEach(id=>$(id).value=v.field[id]); VIEW_TEXT.forEach(id=>$(id).textContent=v.text[id]);
+    $("srcStatus").innerHTML = v.src; $("itemImg").style.backgroundImage = v.img; $("colorWrap").hidden = v.colorHidden;
+    refreshLinks(); calc(); scrollTo(0, v.y);
+  }catch(e){ /* saved by a version with other fields: start fresh */ }
+}
+const midTask = ()=> document.hidden || !auth.session || pricingAll || pushing || !!syncPlan || $("lookupBtn").disabled;
+let checkedAt = 0, checkingVersion = false;
+async function checkVersion(retry){
+  if(!IN_APP || checkingVersion || midTask() || Date.now()-checkedAt < 30000) return;
+  checkingVersion = true;
+  try{
+    const r = await fetch(location.pathname, {method:"HEAD", cache:"no-store"}), stamp = r.ok && r.headers.get("last-modified");
+    checkedAt = Date.now();
+    if(!stamp || Date.parse(stamp) <= Date.parse(document.lastModified) || sessionStorage.getItem(TRIED_KEY) === stamp) return;
+    // Refresh the saved copies first; a plain reload could pair the new page with old pricing rules
+    await Promise.all([location.href, "pricing.js"].map(u=>fetch(u, {cache:"reload"}).then(x=>{ if(!x.ok) throw new Error(x.status); })));
+    if(midTask()){ checkedAt = 0; return; }
+    sessionStorage.setItem(TRIED_KEY, stamp);      // one try per version, so it can't reload over and over
+    saveView(); location.reload();
+  }catch(e){ if(retry !== false) setTimeout(()=>checkVersion(false), 5000); }      // often the network isn't back yet
+  finally{ checkingVersion = false; }
+}
+restoreView();
+document.addEventListener("visibilitychange", ()=>checkVersion());
+addEventListener("focus", ()=>checkVersion());
+checkVersion();
 </script>
 </body>
 </html>
