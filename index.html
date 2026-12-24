@@ -195,6 +195,19 @@ td input{width:110px;padding:7px 8px}
 .ownfind{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
 .ownfind input{flex:1 1 220px;max-width:360px}
 .pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--sunk)}
+/* "What's new" card, shown once after each update */
+.news{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--fg);padding:22px 20px 20px;width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));overflow-y:auto;cursor:pointer}
+.news::backdrop{background:rgba(0,0,0,.72)}
+.news[open]{animation:news-in .25s ease-out}
+.news h2{font-size:24px;margin:0}
+.news h3{font:600 13px var(--body);color:var(--muted);margin:14px 0 0}
+.news ul{margin:8px 0 0;padding-left:20px;display:grid;gap:8px}
+.news li::marker{color:var(--accent)}
+.news button{width:100%;min-height:48px;margin-top:18px;font-size:16px}
+.badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.badges button{padding:4px 12px;font-size:13px;border-radius:99px}
+@keyframes news-in{from{transform:translateY(14px)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.news[open]{animation:none}}
 @media (max-width:900px){
   .main{grid-template-columns:1fr}
   .tag{position:static}
@@ -228,7 +241,7 @@ td input{width:110px;padding:7px 8px}
     </div>
     <div style="display:grid;gap:8px;justify-items:end">
       <div class="acct" id="acct" hidden><span>Signed in as <b id="whoami"></b></span><button type="button" id="signOut">Sign out</button></div>
-      <span class="example" id="exampleBadge">Example: 42127</span>
+      <div class="badges"><button type="button" id="newsBtn" hidden>What's new</button><span class="example" id="exampleBadge">Example: 42127</span></div>
     </div>
   </header>
 
@@ -468,6 +481,12 @@ td input{width:110px;padding:7px 8px}
   </section>
 </div>
 
+<dialog class="news" id="news" aria-labelledby="newsTitle">
+  <h2 id="newsTitle">What's new</h2>
+  <div id="newsList"></div>
+  <button type="button" class="primary" id="newsOk" autofocus>Got it</button>
+</dialog>
+
 <script src="pricing.js"></script>
 <script>
 // BrickLink catalog letter per item type
@@ -492,6 +511,8 @@ const money = (v, cents=true) => v==null||isNaN(v) ? "–" : "$" + v.toLocaleStr
 const round2 = v => Math.round(v*100)/100;
 const round5 = v => Math.round(v/5)*5;
 const store = { get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}} };
+// First visit: nothing is "new", so the What's new card stays away. Checked before the page saves anything.
+const firstVisit = (()=>{ try{ return !Object.keys(localStorage).some(k=>k.startsWith("bpc.")); }catch(e){ return true; } })();
 
 // Same detection rules as the Apps Script lookup
 function detectType(q){
@@ -815,6 +836,40 @@ function apiCall(params){
 }
 
 // ---------- Sign-in gate ----------
+// The "What's new" card in the Android and Mac apps, shown once after an update. For every published change, add an entry at the top:
+// next id, the date, and what changed in plain words, most useful first. Someone who missed several sees them all.
+const UPDATES = [
+  {id:2, date:"2026-12-24", items:[
+    "This card, so you can see what changed after each update. Reopen it any time with What's new",
+    "Live data connection shows how many BrickEconomy requests BrickCheckarr sent each day, and why any were refused",
+  ]},
+  {id:1, date:"2026-12-22", items:[
+    "When BrickEconomy is unavailable, its last saved price is used and the date is shown",
+    "The Used $ column fits on phone screens",
+  ]},
+];
+const SEEN_KEY = "bpc.seenUpdate";
+const IN_APP = !!window.__bcBridge;     // set by the Android and Mac apps before the page loads; the card is only for them
+function unseenUpdates(seen, first){
+  if(first) return [];
+  return seen ? UPDATES.filter(u=>u.id>seen) : UPDATES.slice(0,1);    // no record: used before this card existed
+}
+function showUpdates(list){
+  const card = $("news"), body = $("newsList"); if(card.open || !list.length) return;
+  body.replaceChildren(...list.flatMap(u=>{
+    const h = document.createElement("h3"), ul = document.createElement("ul");
+    h.textContent = new Date(u.date+"T12:00:00").toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"});
+    ul.append(...u.items.map(t=>{ const li = document.createElement("li"); li.textContent = t; return li; }));
+    return [h, ul];
+  }));
+  card.dataset.at = Date.now(); card.showModal(); card.scrollTop = 0;
+}
+function announceUpdates(){ if(!IN_APP) return; showUpdates(unseenUpdates(store.get(SEEN_KEY), firstVisit)); if(!$("news").open) store.set(SEEN_KEY, UPDATES[0].id); }
+$("news").addEventListener("click", e=>{ if(e.target.id==="newsOk" || Date.now()-$("news").dataset.at>350) $("news").close(); });    // a tap meant for the page can't close it unseen
+$("news").addEventListener("close", ()=>store.set(SEEN_KEY, UPDATES[0].id));
+$("newsBtn").hidden = !IN_APP;
+$("newsBtn").addEventListener("click", ()=>showUpdates(UPDATES));
+
 // Google checks it's you (passkey, 2-Step Verification). The web app then gives this
 // device a signed session that lasts 30 days if "Stay signed in" is ticked, or until
 // the tab closes if not. Sign out ends it here.
@@ -836,6 +891,7 @@ function unlock(){
   $("gate").hidden = true;
   $("whoami").textContent = auth.email; $("acct").hidden = false;
   connSummary();
+  announceUpdates();
 }
 function lock(msg, byUser){
   auth.session = ""; auth.email = ""; auth.exp = 0; keep.set(null);
