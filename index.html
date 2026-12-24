@@ -255,7 +255,7 @@ td input{width:110px;padding:7px 8px}
         <option value="element">LEGO element ID</option>
       </select>
     </label>
-    <label>Number<input id="setNum" class="num" placeholder="75192, sw0001, 3001, 4211398" value="42127"></label>
+    <label>Number<input id="setNum" class="num" placeholder="75192, sw0002, 4211398" value="42127"></label>
     <label>Name<input id="setName" placeholder="Fills in from lookup" value="The Batman - Batmobile"></label>
     <label>Retail (Brickset RRP)<input id="rrp" class="num" inputmode="decimal" placeholder="$" value="99.99"></label>
     <label>Initial cost (each)<input id="cost" class="num" inputmode="decimal" placeholder="$ optional" value=""></label>
@@ -508,6 +508,7 @@ const EXAMPLE = {bl6:113.04, be:140.00, bo:133.02};
 const $ = id => document.getElementById(id);
 const parse = v => { const n = parseFloat(String(v).replace(/[$,\s]/g,"")); return isFinite(n) && n>0 ? n : null; };
 const money = (v, cents=true) => v==null||isNaN(v) ? "–" : "$" + v.toLocaleString("en-US",{minimumFractionDigits:cents?2:0, maximumFractionDigits:cents?2:0});
+const inCents = type => type==="part" || type==="element";      // parts are priced to the cent, sets and minifigs in whole dollars
 const round2 = v => Math.round(v*100)/100;
 const round5 = v => Math.round(v/5)*5;
 const store = { get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}} };
@@ -587,7 +588,7 @@ function engineInput(){
 }
 
 function calc(){
-  const s = setInfo();
+  const s = setInfo(), px = v => money(v, inCents(s.type));
   const R = BrickPricing.priceSet(engineInput());
   const avg = R.avgMarketValue, floor = R.priceFloor, rec = R.recommendedPrice, lr = R.lrSuggestedPrice;
   const normal = R.normalShelfPrice, pct = R.discountPct, finalPx = R.setPrice, usedPx = R.usedPrice;
@@ -621,7 +622,7 @@ function calc(){
   $("s2m").textContent = !floor ? "Enter retail so the price can't go below it" : raised ? "Price was below this, so it's raised to the floor" : "Retail or your cost; the price is already above it";
   $("floorStep").classList.toggle("floorhit", raised);
   const isSetType = setInfo().type==="set" || !setInfo().type;
-  $("s4").textContent = money(normal, false);
+  $("s4").textContent = px(normal);
   $("s4m").textContent = normal==null ? "Rounded to the nearest $5"
     : !isSetType ? "Minifigs and parts are not rounded to $5"
     : raised ? `Raised to the floor, then rounded to whole dollars` : `${money(step2[0])} rounded to the nearest $5`;
@@ -629,9 +630,9 @@ function calc(){
 
   const reason = $("reason").value.trim();
   $("reasonErr").hidden = !(pct>0 && !reason);
-  $("finalVal").textContent = money(finalPx, false);
+  $("finalVal").textContent = px(finalPx);
   $("finalWhy").textContent = normal==null ? "Enter site prices or retail to begin."
-    : pct>0 ? `${money(normal,false)} normal price, ${pct}% off${reason?` for ${reason.toLowerCase()}`:""}` : `Normal shelf price, no condition discount`;
+    : pct>0 ? `${px(normal)} normal price, ${pct}% off${reason?` for ${reason.toLowerCase()}`:""}` : `Normal shelf price, no condition discount`;
 
   $("spSale").textContent=money(R.split.price); $("spCons").textContent=money(R.split.consignor); $("spStore").textContent=money(R.split.store);
   $("mdSale").textContent=money(R.memberSplit.price); $("mdCons").textContent=money(R.memberSplit.consignor); $("mdStore").textContent=money(R.memberSplit.store);
@@ -639,7 +640,7 @@ function calc(){
   const usedCoreN = CORE.filter(c=>parse($("u_"+c.id).value)!=null).length;
   $("usedAvgVal").textContent = money(usedCoreN ? R.usedAvgMarketValue : null);
   $("usedAvgMeta").textContent = usedCoreN ? `${usedCoreN} source${usedCoreN>1?"s":""}` : "Optional";
-  $("usedVal").textContent = money(usedPx, false);
+  $("usedVal").textContent = px(usedPx);
   $("usedWhy").textContent = usedPx==null ? "Enter used prices from the sites"
     : `Average of ${R.usedSources} ${R.usedFrom==="core"?"of the price sites":"other site"+(R.usedSources>1?"s":"")}, ${money(R.usedAvgMarketValue)}`;
   current = {set:s.raw, name:$("setName").value.trim(), newPx:finalPx, usedPx};
@@ -652,7 +653,7 @@ function calc(){
   const notes = [];
   if(!floor && normal!=null) notes.push("Retail (Brickset RRP) is blank, so there's no floor protecting this price. Enter retail to make sure it never goes below it.");
   if(R.belowRetail) notes.push(`Below retail (${money(floor)}) because of the ${pct}% condition discount.`);
-  if(R.wideSpread) notes.push(`Sources spread widely (${money(R.sourceRange[0],false)}–${money(R.sourceRange[1],false)}).`);
+  if(R.wideSpread) notes.push(`Sources spread widely (${px(R.sourceRange[0])}–${px(R.sourceRange[1])}).`);
   if(xavg!=null && normal!=null){
     const diff = (normal/xavg-1)*100;
     if(Math.abs(diff) >= 15) notes.push(`Normal shelf price is ${Math.abs(Math.round(diff))}% ${diff>0?"above":"below"} the other sites' average of ${money(xavg)}.`);
@@ -661,10 +662,10 @@ function calc(){
 
   const label = [s.raw, $("setName").value.trim()].filter(Boolean).join(" ");
   summary = normal==null ? "" :
-    `${label}: set price ${money(finalPx,false)}` + (pct>0?` (${pct}% off ${money(normal,false)}, ${reason||"no reason given"})`:"") + `\n` +
-    `Avg market value ${money(avg)} · floor ${floor?money(floor):"none"} · recommended ${money(rec,false)} · LR ${lr!=null?money(lr):"none"}\n` +
+    `${label}: set price ${px(finalPx)}` + (pct>0?` (${pct}% off ${px(normal)}, ${reason||"no reason given"})`:"") + `\n` +
+    `Avg market value ${money(avg)} · floor ${floor?money(floor):"none"} · recommended ${px(rec)} · LR ${lr!=null?money(lr):"none"}\n` +
     `Consignor ${money(R.split.consignor)} / store ${money(R.split.store)} at ${Math.round(R.consignmentRate*1000)/10}%` +
-    (usedPx!=null ? `\nUsed price ${money(usedPx,false)}` : "");
+    (usedPx!=null ? `\nUsed price ${px(usedPx)}` : "");
   store.set("bpc.rate", $("rate").value);
 }
 
@@ -739,9 +740,9 @@ function renderOwned(){
     tr.innerHTML = `<td><b class="num">${esc(o.set)}</b> <span class="pill">${TYPE_LABEL[o.type||"set"]||"Set"}</span><small>${esc(o.name)||"&nbsp;"}${o.color&&o.color.name?" · "+esc(o.color.name):""}${o.notInBrickset?' · <span style="color:var(--warn)">no longer in Brickset</span>':""}</small></td>
       <td><select data-i="${i}" data-k="cond" aria-label="Condition of ${esc(o.set)}"><option value="new"${o.cond==="new"?" selected":""}>New</option><option value="used"${o.cond==="used"?" selected":""}>Used</option></select></td>
       <td><input data-i="${i}" data-k="qty" class="num" type="number" min="1" step="1" value="${o.qty||1}" aria-label="Quantity of ${esc(o.set)}"></td>
-      <td class="n ${o.cond==="new"?"on":"off"}">${money(o.newPx,false)}</td>
-      <td class="n ${o.cond==="used"?"on":"off"}">${money(o.usedPx,false)}</td>
-      <td class="n on">${money(valueOf(o),false)}</td>
+      <td class="n ${o.cond==="new"?"on":"off"}">${money(o.newPx,inCents(o.type))}</td>
+      <td class="n ${o.cond==="used"?"on":"off"}">${money(o.usedPx,inCents(o.type))}</td>
+      <td class="n on">${money(valueOf(o),inCents(o.type))}</td>
       <td><small>${o.priced?fmtDate(o.priced):"Not priced"}</small></td>
       <td><div class="acts"><button type="button" data-i="${i}" data-a="load">Reprice</button><button type="button" data-i="${i}" data-a="del" aria-label="Remove ${esc(o.set)}">Remove</button></div></td>`;
     tb.appendChild(tr);
@@ -752,12 +753,12 @@ function renderOwned(){
   const count = owned.reduce((a,o)=>a+(o.qty||1),0);
   const tNew = owned.filter(o=>o.cond==="new").reduce((a,o)=>a+(valueOf(o)||0),0);
   const tUsed = owned.filter(o=>o.cond==="used").reduce((a,o)=>a+(valueOf(o)||0),0);
-  const missing = owned.filter(o=>valueOf(o)==null).length;
+  const missing = owned.filter(o=>valueOf(o)==null).length, cents = owned.some(o=>inCents(o.type));
   $("ownSum").innerHTML = owned.length ? `
     <div class="stat"><span>Sets owned</span><b>${count}</b><span>${owned.length} line${owned.length>1?"s":""}</span></div>
-    <div class="stat"><span>New sets value</span><b>${money(tNew,false)}</b></div>
-    <div class="stat"><span>Used sets value</span><b>${money(tUsed,false)}</b></div>
-    <div class="stat"><span>Total value</span><b>${money(tNew+tUsed,false)}</b><span>${missing?`${missing} without a price for their condition`:"&nbsp;"}</span></div>` : "";
+    <div class="stat"><span>New sets value</span><b>${money(tNew,cents)}</b></div>
+    <div class="stat"><span>Used sets value</span><b>${money(tUsed,cents)}</b></div>
+    <div class="stat"><span>Total value</span><b>${money(tNew+tUsed,cents)}</b><span>${missing?`${missing} without a price for their condition`:"&nbsp;"}</span></div>` : "";
 }
 $("ownSearch").addEventListener("input", filterOwned);
 $("ownRows").addEventListener("change", e=>{
@@ -839,6 +840,10 @@ function apiCall(params){
 // The "What's new" card in the Android and Mac apps, shown once after an update. For every published change, add an entry at the top:
 // next id, the date, and what changed in plain words, most useful first. Someone who missed several sees them all.
 const UPDATES = [
+  {id:3, date:"2026-12-24", items:[
+    "Each set's retail price is saved after a lookup, so prices still can't go below retail when Brickset is unavailable",
+    "Parts show prices in cents instead of $0",
+  ]},
   {id:2, date:"2026-12-24", items:[
     "This card, so you can see what changed after each update. Reopen it any time with What's new",
     "Live data connection shows how many BrickEconomy requests BrickCheckarr sent each day, and why any were refused",
@@ -1028,7 +1033,7 @@ function srcPills(r){
   const st = r.prices || {}, pills = [];
   const add = (name, s)=> pills.push(`<span class="src ${s==="ok"?"ok":(s&&s!=="no key"?"bad":"")}">${name}: ${s||"not used"}</span>`);
   add("Rebrickable", r.rebrickable && r.rebrickable.status);
-  if(r.type==="set") add("Brickset", st.brickset && st.brickset.status);
+  if(r.type==="set") add("Brickset", savedOn(st.brickset) ? `saved ${savedOn(st.brickset)}` : st.brickset && st.brickset.status);
   add("BrickLink", st.bricklink && st.bricklink.status);
   if(r.type==="set"||r.type==="minifig"){ add("BrickEconomy", savedOn(st.brickeconomy) ? `saved ${savedOn(st.brickeconomy)}` : st.brickeconomy && st.brickeconomy.status); add("Brick Owl", st.brickowl && st.brickowl.status); }
   if(r.type==="set"){ if(st.ebay && st.ebay.status!=="no key") add("eBay", st.ebay.status); if(st.bestbuy && st.bestbuy.status!=="no key") add("Best Buy", st.bestbuy.status); if(st.lego && st.lego.status==="ok") pills.push(`<span class="src ok">LEGO.com: ${st.lego.stillSold?"still sold":"no longer sold"}</span>`); }

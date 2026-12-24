@@ -7,13 +7,13 @@ Look up any LEGO set, minifigure, part or element by number. Price it new and us
 ## What it does
 
 - **Type a number and it fills in.** Name, picture, year, pieces, retail price and market prices come from BrickLink, Brickset, BrickEconomy and Rebrickable. Changing the number clears the old item's data.
-- **Sets, minifigs, parts and elements.** It detects the type from the number (`75192`, `sw0001`, `3001`, `4211398`), or you can pick it. Parts are priced per color.
+- **Sets, minifigs, parts and elements.** It detects the type from the number (`75192`, `sw0002`, `4211398`), or you can pick it. Part numbers like `3001` are also set numbers, so choose **Part** for those. Parts are priced per color.
 - **Owned list.** Add items as New or Used. Import lists exported from Brickset or Rebrickable (CSV), BrickLink (XML wanted list or inventory) or BrickEconomy (CSV), then price them all at once.
 
 ## How a set is priced
 
 1. **BrickCheckarr price**: the highest of the BrickLink 3-month sold average, the BrickLink 6-month sold average and the BrickEconomy value (new). BrickLink averages count every unit sold in whole calendar months, VAT included, leaving out sales more than 2 standard deviations from the average.
-2. **Price floor**: retail (Brickset RRP), or the initial cost if that's higher.
+2. **Price floor**: retail (Brickset RRP), or the initial cost if that's higher. Each set's retail is saved after a lookup and reused when Brickset can't answer.
 3. **Recommended price**: the BrickCheckarr price, never below the floor. The average of Brickset, BrickLink, BrickEconomy and Brick Owl is shown for reference.
 4. **Normal shelf price**: the BrickCheckarr price (or your override) rounded to $5, never below the floor. Retail when LEGO still sells the set.
 5. **Never below retail unless discounted.** Condition discounts: minor dents 5%, major crease 10%, crushed box 15%, box opened with bags sealed 15%.

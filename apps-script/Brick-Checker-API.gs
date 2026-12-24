@@ -19,7 +19,7 @@
   "use strict";
 
   var RULES = {
-    version: "1.4.0",
+    version: "1.4.1",
     consignmentRate: 0.35,          // the store keeps this share; consignor gets the rest
     memberDiscount: 0.05,           // member / employee discount, split on the discounted price
     shelfRounding: 5,               // LR Suggested Price is rounded to the nearest $5
@@ -90,7 +90,7 @@
 
     // 2. Floor
     var floor = Math.max(rrp || 0, cost || 0) || null;
-    var floorUp = floor ? Math.ceil(floor) : 0;   // whole-dollar prices never round under retail
+    var floorUp = floor ? (cents ? round2(floor) : Math.ceil(floor)) : 0;   // whole-dollar prices never round under retail; parts keep cents
 
     // 3. Recommended = Brick Checker price (highest of BL3, BL6, BE); the four-site average only when none of those has a figure
     var dbParts = pick(nw, RULES.formulaSources);
@@ -467,9 +467,30 @@ function rb_(path) {
 }
 
 /* ---------- Brickset ---------- */
+// Brickset limits requests per day, and without its retail price nothing stops a set being priced below retail. So each
+// set's retail is kept in user properties ("bsok:..."), like BrickEconomy's prices: used as is for a day, and returned
+// with saved: true and asOf when Brickset can't answer.
+var BS_FRESH_MS = 24 * 60 * 60 * 1000, BS_SOLD_MS = 30 * 24 * 60 * 60 * 1000;
 function brickset_(setNum) {
   var key = prop_("BRICKSET_API_KEY");
   if (!key) return { status: "no key" };
+  var id = "bsok:" + String(setNum).toLowerCase(), last = beLast_(id);
+  if (last && Date.now() - last.t < BS_FRESH_MS) return bsSaved_(last, false);
+  var v;
+  try { v = bricksetFetch_(setNum, key); } catch (e) { console.warn("Brickset couldn't be reached"); v = { status: "error connecting" }; }
+  if (v.status === "ok" && v.rrp) try {      // only a real retail price is kept
+    PropertiesService.getUserProperties().setProperty(id, JSON.stringify({ t: Date.now(), r: v.rrp, m: v.name, y: v.year, p: v.pieces, f: v.minifigs, h: v.theme, i: v.image, w: v.url, a: v.availability, s: v.stillSold, e: v.lastSold }));
+  } catch (e) { console.warn("Brickset retail not saved: " + e.message); }   // storage full: the lookup still works
+  return last && /^error/.test(v.status) ? bsSaved_(last, true, v.status) : v;
+}
+function bsSaved_(o, old, why) {
+  var r = { status: "ok", name: o.m, year: o.y, pieces: o.p, minifigs: o.f, theme: o.h, image: o.i, rrp: o.r, url: o.w, availability: o.a || "",
+    // "LEGO still sells it" sets the price to retail, so an old yes isn't trusted past its end date or after a month
+    stillSold: !!o.s && !(o.e && o.e < Date.now()) && Date.now() - o.t < BS_SOLD_MS, asOf: new Date(o.t).toISOString() };
+  if (old) { r.saved = true; r.reason = why; }
+  return r;
+}
+function bricksetFetch_(setNum, key) {
   var url = "https://brickset.com/api/v3.asmx/getSets?apiKey=" + encodeURIComponent(key) +
     "&userHash=&params=" + encodeURIComponent(JSON.stringify({ setNumber: setNum }));
   var r = fetchJson_(url);
@@ -482,7 +503,8 @@ function brickset_(setNum) {
     rrp: s.LEGOCom && s.LEGOCom.US ? num_(s.LEGOCom.US.retailPrice) : null,
     url: s.bricksetURL,
     availability: s.availability || "",
-    stillSold: legoStillSold_(s)
+    stillSold: legoStillSold_(s),
+    lastSold: s.LEGOCom && s.LEGOCom.US && s.LEGOCom.US.dateLastAvailable ? Date.parse(s.LEGOCom.US.dateLastAvailable) || null : null
   };
 }
 
@@ -792,7 +814,7 @@ function lookupSet_(q) {
       bricklink: { status: blN.status, new: blN, used: blU },
       brickeconomy: be,
       brickowl: bo,
-      brickset: { status: bs.status, rrp: bs.rrp || null },
+      brickset: { status: bs.status, rrp: bs.rrp || null, saved: !!bs.saved, asOf: bs.asOf || null },
       lego: { status: bs.status, retail: bs.rrp || null, stillSold: !!bs.stillSold, availability: bs.availability || "" },
       ebay: eb,
       bestbuy: bby

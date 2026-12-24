@@ -19,7 +19,7 @@
   "use strict";
 
   var RULES = {
-    version: "1.4.0",
+    version: "1.4.1",
     consignmentRate: 0.35,          // the store keeps this share; consignor gets the rest
     memberDiscount: 0.05,           // member / employee discount, split on the discounted price
     shelfRounding: 5,               // LR Suggested Price is rounded to the nearest $5
@@ -90,7 +90,7 @@
 
     // 2. Floor
     var floor = Math.max(rrp || 0, cost || 0) || null;
-    var floorUp = floor ? Math.ceil(floor) : 0;   // whole-dollar prices never round under retail
+    var floorUp = floor ? (cents ? round2(floor) : Math.ceil(floor)) : 0;   // whole-dollar prices never round under retail; parts keep cents
 
     // 3. Recommended = Brick Checker price (highest of BL3, BL6, BE); the four-site average only when none of those has a figure
     var dbParts = pick(nw, RULES.formulaSources);
